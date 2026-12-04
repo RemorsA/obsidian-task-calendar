@@ -1,15 +1,17 @@
 <template>
-	<div class="task__calendar-list">
+	<div
+		ref="listEl"
+		class="task__calendar-list"
+	>
 		<!--
 			Календарь сверху всегда (просьба пользователя 14.11.2026, отдельного
-			календаря больше нет). Режим задаёт свитч «Календарь в списке»: выключен -
-			клик по дню выбирает его, под календарём задачи выбранного дня; включён -
-			день не выбирается (без selectedDate ячейки не кнопки), под календарём
-			100 ближайших невыполненных задач и группа «Выполнено».
+			календаря больше нет), под ним 100 ближайших невыполненных задач и группа
+			«Выполнено». Клик по дню с точкой прокручивает список к первой задаче
+			этого дня (просьба пользователя 04.12.2026: свитча «Календарь в списке» и
+			режима дня больше нет).
 		-->
 		<TaskCalendar
 			:plugin="props.plugin"
-			:selected-date="isDayMode ? selectedDate : undefined"
 			@select="handleSelectDay"
 		/>
 
@@ -20,23 +22,18 @@
 			Загрузка...
 		</div>
 
-		<!--
-			Нечего показать - «Задач нет», в обоих режимах: и пустой выбранный день,
-			и пустой список при включённом свитче (просьба пользователя 14.11.2026;
-			с 13.11 пустой день ничего не писал).
-		-->
+		<!-- Невыполненных нет - «Задач нет» («Выполнено» под ней, если есть). -->
 		<div
-			v-else-if="shownTasks.length === 0"
+			v-else-if="openTasks.length === 0"
 			class="task__calendar-list-empty"
 		>
 			Задач нет
 		</div>
 
 		<!--
-			Карточки разделами (`sections`): сначала задачи без заголовка - выбранного
-			дня (`dayTasks`) или 100 ближайших невыполненных (`openTasks`); при
-			включённом свитче под ними группа «Выполнено» (просьба пользователя
-			14.11.2026: из прежних групп вернули только её).
+			Карточки разделами (`sections`): сначала задачи без заголовка - 100
+			ближайших невыполненных (`openTasks`), под ними группа «Выполнено»
+			(просьба пользователя 14.11.2026: из прежних групп вернули только её).
 
 			«Выполнено» сворачивается: заголовок - кнопка со стрелкой, число задач
 			видно и у свёрнутой. Карточки свёрнутой группы остаются в разметке - иначе
@@ -83,7 +80,8 @@
 			>
 				<!--
 					--i - номер карточки в разделе: при разворачивании «Выполнено»
-					карточки появляются по очереди, с задержкой по номеру.
+					карточки появляются по очереди, с задержкой по номеру. data-date -
+					день показа: по нему клик в календаре находит карточку.
 				-->
 				<div class="task__calendar-list-cards">
 					<article
@@ -91,17 +89,10 @@
 						:key="task.path"
 						:class="['tasks__item', modifierOf(task)]"
 						:style="{ '--i': i }"
+						:data-date="showDate(task) ?? undefined"
 					>
-						<!--
-							В задачах дня дня в заголовке карточки нет (просьба пользователя
-							13.11.2026): день выбран в календаре. Кнопка редактирования
-							остаётся.
-						-->
 						<header class="tasks__item-header">
-							<span
-								v-if="!isDayMode"
-								class="tasks__item-date"
-							>
+							<span class="tasks__item-date">
 								{{ cardDate(showDate(task)) }}
 							</span>
 
@@ -149,13 +140,10 @@ import TaskBody from './TaskBody.vue';
 import TaskCalendar from './TaskCalendar.vue';
 import { vibrate } from '../haptics';
 import {
-	compareByDateTime,
 	compareByDone,
 	compareOverdueFirst,
 	DATE_FORMAT,
 	isOverdue,
-	occurrencesInRange,
-	parseRepeat,
 	showDate,
 	Task,
 } from '../taskFormat';
@@ -176,7 +164,7 @@ const isLoading = ref(false);
  */
 const todayStr = ref(moment().format(DATE_FORMAT));
 
-/** Сколько невыполненных задач показывает список при включённом свитче. */
+/** Сколько невыполненных задач показывает список. */
 const LIST_LIMIT = 100;
 
 /**
@@ -192,69 +180,24 @@ const openTasks = computed<Task[]>(() =>
 		.slice(0, LIST_LIMIT)
 );
 
+/** Корень списка: в нём клик по дню календаря ищет карточку. */
+const listEl = ref<HTMLElement | null>(null);
+
 /**
- * Свитч «Календарь в списке». Настройки Vue не отслеживает: свитч приходит
- * подпиской на смену настроек, без перезапуска списка.
+ * Клик по дню с точкой в календаре: прокрутить к первой невыполненной задаче
+ * этого дня (просьба пользователя 04.12.2026). Карточки нет (день за пределом
+ * 100 ближайших) - ничего не происходит. Без анимации, если система просит
+ * меньше движения.
  */
-const calendarInList = ref(props.plugin.settings.calendarInList);
-
-/** Режим дня: свитч выключен - день выбирается, под календарём его задачи. */
-const isDayMode = computed((): boolean => !calendarInList.value);
-
-/** Выбранный в календаре день, сначала сегодня. */
-const selectedDate = ref(todayStr.value);
-
 const handleSelectDay = (date: string): void => {
-	selectedDate.value = date;
+	const card = listEl.value?.querySelector<HTMLElement>(
+		`.task__calendar-list-section.--is-tasks .tasks__item[data-date="${date}"]`
+	);
+	if (!card) return;
+
+	const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+	card.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
 };
-
-/**
- * На выбранный день приходится будущий день повтора задачи - там же, где у
- * календаря точка. Отметка такой карточки закрывает саму задачу, как в списке.
- */
-const repeatsOn = (task: Task, day: string): boolean => {
-	const repeat = parseRepeat(task.repeat);
-	if (!repeat || !task.date) return false;
-
-	return occurrencesInRange(task.date, repeat, day, day).length > 0;
-};
-
-/**
- * Задачи выбранного дня, как до версии 1.0.1: просроченные видны в любой
- * выбранный день, чтобы о долге не забыть; дальше задачи дня - день показа или
- * день повтора, - выполненные в этот день в конце. Внутри каждой части - по
- * `Дата и время`, раньше выше. Заголовков нет - просроченные отличает красная
- * рамка карточки.
- *
- * Отмеченная карточка поэтому уезжает в конец дня, а соседние поднимаются на её
- * место. При одинаковых текстах задач это легко принять за отметку соседней -
- * проверено 13.11.2026, отмечается именно нажатая; порядок оставлен (решение
- * пользователя).
- */
-const dayTasks = computed<Task[]>(() => {
-	const day = selectedDate.value;
-	const today = todayStr.value;
-	const overdue: Task[] = [];
-	const open: Task[] = [];
-	const done: Task[] = [];
-
-	for (const task of tasks.value) {
-		if (isOverdue(task, today)) overdue.push(task);
-		else if (showDate(task) === day) (task.doneDate === null ? open : done).push(task);
-		else if (task.doneDate === null && repeatsOn(task, day)) open.push(task);
-	}
-
-	return [
-		...overdue.sort(compareByDateTime),
-		...open.sort(compareByDateTime),
-		...done.sort(compareByDateTime),
-	];
-});
-
-/** Что показывает список: выбранный день или ближайшие невыполненные. */
-const shownTasks = computed<Task[]>(() =>
-	isDayMode.value ? dayTasks.value : openTasks.value
-);
 
 /**
  * Сколько карточек видно в «Выполнено» (просьба пользователя 14.11.2026): только
@@ -263,14 +206,9 @@ const shownTasks = computed<Task[]>(() =>
  */
 const DONE_SHOWN = 20;
 
-/**
- * Все выполненные, только что выполненные сверху (`compareByDone`). Только при
- * включённом свитче: в режиме дня выполненные идут в конце дня, без группы.
- */
+/** Все выполненные, только что выполненные сверху (`compareByDone`). */
 const doneTasks = computed<Task[]>(() =>
-	isDayMode.value
-		? []
-		: tasks.value.filter((task) => task.doneDate !== null).sort(compareByDone)
+	tasks.value.filter((task) => task.doneDate !== null).sort(compareByDone)
 );
 
 /**
@@ -297,15 +235,14 @@ interface Section {
 }
 
 /**
- * Разделы списка сверху вниз: задачи (выбранного дня или ближайшие
- * невыполненные), под ними при включённом свитче - «Выполнено». Пустые не
- * показываются: нечего показать - над ними «Задач нет».
+ * Разделы списка сверху вниз: ближайшие невыполненные, под ними «Выполнено».
+ * Пустые не показываются: нечего показать - над ними «Задач нет».
  */
 const sections = computed<Section[]>(() => {
 	const list: Section[] = [];
 
-	if (shownTasks.value.length > 0) {
-		list.push({ id: 'tasks', title: null, count: shownTasks.value.length, tasks: shownTasks.value, collapsed: false });
+	if (openTasks.value.length > 0) {
+		list.push({ id: 'tasks', title: null, count: openTasks.value.length, tasks: openTasks.value, collapsed: false });
 	}
 
 	if (doneTasks.value.length > 0) {
@@ -321,17 +258,33 @@ const sections = computed<Section[]>(() => {
 	return list;
 });
 
+/** Завтра - для рамки карточки. */
+const tomorrowStr = computed((): string =>
+	moment(todayStr.value, DATE_FORMAT, true).add(1, 'day').format(DATE_FORMAT)
+);
+
+/** Последний день текущей недели - воскресенье (сегодня, если сегодня воскресенье). */
+const weekEndStr = computed((): string =>
+	moment(todayStr.value, DATE_FORMAT, true).isoWeekday(7).format(DATE_FORMAT)
+);
+
 /**
- * Вид карточки: красная рамка у просроченной, свой вид у выполненной. По самой
- * задаче: в выбранном дне календаря выполненные идут вместе с открытыми.
+ * Вид карточки: красная рамка у просроченной, свой вид у выполненной.
  * Невыполненная на сегодня - рамка активным цветом (просьба пользователя
- * 15.11.2026).
+ * 15.11.2026), на завтра - жёлтая, позже на этой неделе (до воскресенья) -
+ * цвета текста (просьба пользователя 04.12.2026). Завтра важнее недели: в
+ * субботу воскресная задача - завтрашняя.
  */
 const modifierOf = (task: Task): string => {
 	if (task.doneDate !== null) return '--is-done';
 	if (isOverdue(task, todayStr.value)) return '--is-overdue';
 
-	return showDate(task) === todayStr.value ? '--is-today' : '';
+	const day = showDate(task);
+	if (day === null) return '';
+	if (day === todayStr.value) return '--is-today';
+	if (day === tomorrowStr.value) return '--is-tomorrow';
+
+	return day <= weekEndStr.value ? '--is-this-week' : '';
 };
 
 const checkbox = (checked: boolean): string => (checked ? '[x]' : '[ ]');
@@ -456,7 +409,6 @@ onMounted(async () => {
 		tasks.value = taskMap.all();
 	});
 	unsubscribeSettings = props.plugin.onSettingsChange(() => {
-		calendarInList.value = props.plugin.settings.calendarInList;
 		doneCollapsed.value = props.plugin.settings.doneCollapsed;
 	});
 

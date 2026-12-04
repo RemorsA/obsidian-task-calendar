@@ -69,18 +69,18 @@ describe('сетка календаря', () => {
 		expect(cellFor(wrapper, GRID_START).classes()).toContain('--is-other-month');
 	});
 
-	it('день не выбирается: ячейка не кнопка, клик ничего не меняет', async () => {
+	it('день без задач - не кнопка, клик по нему ничего не делает', async () => {
 		const { wrapper } = await mountCalendar();
 		const cell = cellFor(wrapper, '2026-08-20');
 
 		expect(cell.element.tagName).toBe('DIV');
+		expect(wrapper.find('button.week-day').exists()).toBe(false);
 
 		const before = wrapper.html();
 		await cell.trigger('click');
 
 		expect(wrapper.html()).toBe(before);
 		expect(wrapper.emitted('select')).toBeUndefined();
-		expect(wrapper.find('.--is-focused').exists()).toBe(false);
 	});
 
 	it('списка задач и поля создания под сеткой нет', async () => {
@@ -114,38 +114,28 @@ describe('сетка календаря', () => {
 	});
 });
 
-describe('выбор дня в списке', () => {
-	/** Календарь, как его ставит список: с выбранным днём. */
-	const mountSelectable = async (selectedDate = TODAY) => {
-		const context = createPluginDouble();
-		const wrapper = mount(TaskCalendar, { props: { plugin: context.plugin, selectedDate } });
-		await flushPromises();
-
-		return wrapper;
-	};
-
-	it('ячейка - кнопка, выбранный день помечен --is-focused', async () => {
-		const wrapper = await mountSelectable('2026-08-20');
-		const cell = cellFor(wrapper, '2026-08-20');
+describe('клик по дню с задачами', () => {
+	it('день с точкой - кнопка, клик сообщает день списку; выбранного дня нет', async () => {
+		const { wrapper } = await mountCalendar({
+			files: {
+				'сегодня.md': taskFileText({ date: TODAY }),
+				'прошлое.md': taskFileText({ date: GRID_START }),
+			},
+		});
+		const cell = cellFor(wrapper, GRID_START);
 
 		expect(cell.element.tagName).toBe('BUTTON');
 		expect(cell.attributes('type')).toBe('button');
-		expect(cell.attributes('aria-pressed')).toBe('true');
-		expect(cell.classes()).toContain('--is-focused');
-		expect(wrapper.findAll('.--is-focused')).toHaveLength(1);
+		expect(cell.attributes('aria-pressed')).toBeUndefined();
+		expect(cellFor(wrapper, TODAY).element.tagName).toBe('BUTTON');
 		expect(cellFor(wrapper, TODAY).classes()).toContain('--is-today');
-	});
+		expect(wrapper.findAll('button.week-day')).toHaveLength(2);
 
-	it('клик по дню сообщает его списку, выбирает день сам список', async () => {
-		const wrapper = await mountSelectable();
-
-		await cellFor(wrapper, GRID_START).trigger('click');
+		await cell.trigger('click');
+		await cellFor(wrapper, '2026-08-20').trigger('click');
 
 		expect(wrapper.emitted('select')).toEqual([[GRID_START]]);
-
-		await wrapper.setProps({ selectedDate: GRID_START });
-		expect(cellFor(wrapper, GRID_START).classes()).toContain('--is-focused');
-		expect(cellFor(wrapper, TODAY).classes()).not.toContain('--is-focused');
+		expect(wrapper.find('.--is-focused').exists()).toBe(false);
 	});
 });
 
@@ -183,19 +173,20 @@ describe('точки на днях', () => {
 		expect(hasDot(wrapper, '2026-08-18')).toBe(false);
 	});
 
-	it('повтор: точки на всех будущих днях после «Дата», до неё - нет', async () => {
+	it('повтор: точка только на дне файла, будущие дни повтора точек не дают', async () => {
 		const { wrapper } = await mountCalendar({
 			files: { 'a.md': taskFileText({ date: '2026-08-15', repeat: 'Каждую неделю Суббота, Воскресенье' }) },
 		});
 
-		const days = ['2026-08-15', '2026-08-16', '2026-08-22', '2026-08-23', '2026-08-29', '2026-08-30', '2026-09-05', '2026-09-06'];
-
-		for (const day of days) expect(hasDot(wrapper, day), day).toBe(true);
-		expect(hasDot(wrapper, '2026-08-08')).toBe(false);
-		expect(hasDot(wrapper, '2026-08-17')).toBe(false);
+		expect(hasDot(wrapper, '2026-08-15')).toBe(true);
+		expect(wrapper.findAll('.week-day--dot')).toHaveLength(1);
+		for (const day of ['2026-08-16', '2026-08-22', '2026-08-23', '2026-09-05']) {
+			expect(hasDot(wrapper, day), day).toBe(false);
+			expect(cellFor(wrapper, day).element.tagName, day).toBe('DIV');
+		}
 	});
 
-	it('повтор досчитывается в следующем месяце', async () => {
+	it('в следующем месяце дней повтора нет', async () => {
 		const { wrapper } = await mountCalendar({
 			files: { 'a.md': taskFileText({ date: '2026-08-13', repeat: 'Каждый месяц' }) },
 		});
@@ -203,8 +194,7 @@ describe('точки на днях', () => {
 		await wrapper.find('.calendar__header-next-button').trigger('click');
 
 		// Сетка сентября начинается с 31 августа.
-		expect(cellFor(wrapper, '2026-09-13', '2026-08-31').find('.week-day--dot').exists()).toBe(true);
-		expect(cellFor(wrapper, '2026-09-12', '2026-08-31').find('.week-day--dot').exists()).toBe(false);
+		expect(cellFor(wrapper, '2026-09-13', '2026-08-31').find('.week-day--dot').exists()).toBe(false);
 	});
 
 	it('у выполненного повтора и нераспознанного повтора дни не размножаются', async () => {

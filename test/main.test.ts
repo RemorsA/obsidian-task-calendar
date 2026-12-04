@@ -58,12 +58,14 @@ describe('настройки', () => {
 			openInRightSidebarOnMobile: true,
 			// Свёрнутые группы - настройка, которой не стало вместе с группами.
 			collapsedGroups: ['done'],
+			// Свитч «Календарь в списке» - его не стало 04.12.2026 вместе с режимом дня.
+			calendarInList: true,
 			мусор: 1,
 		});
 
 		await plugin.loadSettings();
 
-		const expected = { tasksFolderPath: 'Задачи', calendarInList: false, doneCollapsed: false };
+		const expected = { tasksFolderPath: 'Задачи', doneCollapsed: false };
 		expect(plugin.settings).toEqual(expected);
 		// И обратно в файл они уже не уезжают.
 		expect(mock.savedData).toEqual(expected);
@@ -75,20 +77,6 @@ describe('настройки', () => {
 		await plugin.loadSettings();
 
 		expect(plugin.settings.tasksFolderPath).toBe(DEFAULT_SETTINGS.tasksFolderPath);
-	});
-
-	it('календарь в списке по умолчанию выключен, сохранённое важнее, не булево - умолчание', async () => {
-		const fresh = createPlugin(null);
-		await fresh.plugin.loadSettings();
-		expect(fresh.plugin.settings.calendarInList).toBe(false);
-
-		const saved = createPlugin({ calendarInList: true });
-		await saved.plugin.loadSettings();
-		expect(saved.plugin.settings.calendarInList).toBe(true);
-
-		const text = createPlugin({ calendarInList: 'да' });
-		await text.plugin.loadSettings();
-		expect(text.plugin.settings.calendarInList).toBe(false);
 	});
 
 	it('«Выполнено» по умолчанию развёрнута, сохранённое важнее, не булево - умолчание', async () => {
@@ -236,20 +224,18 @@ describe('открытие списка', () => {
 });
 
 describe('отдельный календарь', () => {
-	it('вкладка, вернувшаяся с раскладкой, закрывается при любом свитче, список остаётся', async () => {
-		for (const settings of [null, { calendarInList: true }]) {
-			const { app, plugin } = createPlugin(settings);
-			await plugin.onload();
-			const restored = new WorkspaceLeaf();
-			const list = new WorkspaceLeaf();
-			app.workspace.leavesByType.set(VIEW_TYPE, [restored]);
-			app.workspace.leavesByType.set(LIST_TYPE, [list]);
+	it('вкладка, вернувшаяся с раскладкой, закрывается, список остаётся', async () => {
+		const { app, plugin } = createPlugin(null);
+		await plugin.onload();
+		const restored = new WorkspaceLeaf();
+		const list = new WorkspaceLeaf();
+		app.workspace.leavesByType.set(VIEW_TYPE, [restored]);
+		app.workspace.leavesByType.set(LIST_TYPE, [list]);
 
-			app.workspace.triggerLayoutReady();
+		app.workspace.triggerLayoutReady();
 
-			expect(restored.detached).toBe(true);
-			expect(list.detached).toBe(false);
-		}
+		expect(restored.detached).toBe(true);
+		expect(list.detached).toBe(false);
 	});
 
 	it('команда открывает список, правая панель не трогается', async () => {
@@ -457,10 +443,11 @@ describe('вкладка настроек', () => {
 		return { plugin, tab };
 	};
 
-	it('показывает текущую папку для новых задач', async () => {
+	it('одна настройка - папка для новых задач, свитча «Календарь в списке» нет', async () => {
 		const { tab } = await openTab();
 
-		expect(Setting.instances).toHaveLength(2);
+		expect(Setting.instances).toHaveLength(1);
+		expect(Setting.instances[0].toggleComponents).toHaveLength(0);
 		expect(Setting.instances[0].name).toBe('Папка для новых задач');
 		expect(Setting.instances[0].desc).toContain('по всему хранилищу');
 		expect(Setting.instances[0].textComponents[0].getValue()).toBe('/');
@@ -477,31 +464,12 @@ describe('вкладка настроек', () => {
 			.toEqual({ ...DEFAULT_SETTINGS, tasksFolderPath: 'Задачи/Личные' });
 	});
 
-	it('свитч «Календарь в списке»: выключен, переключение сохраняется и доходит до подписчиков', async () => {
-		const { plugin } = await openTab();
-		const setting = Setting.instances[1];
-		const listener = vi.fn(() => plugin.settings.calendarInList);
-		plugin.onSettingsChange(listener);
-
-		expect(setting.name).toBe('Календарь в списке');
-		expect(setting.desc).toContain('задачи этого дня');
-		expect(setting.desc).toContain('100 ближайших невыполненных задач');
-		expect(setting.toggleComponents[0].getValue()).toBe(false);
-
-		await setting.toggleComponents[0].toggle();
-
-		expect(plugin.settings.calendarInList).toBe(true);
-		expect((plugin as unknown as { savedData: unknown }).savedData)
-			.toEqual({ ...DEFAULT_SETTINGS, calendarInList: true });
-		expect(listener).toHaveReturnedWith(true);
-	});
-
 	it('перерисовка не дублирует контролы', async () => {
 		const { tab } = await openTab();
 
 		tab.display();
 
-		expect(Setting.instances).toHaveLength(4);
-		expect(Setting.instances[2].containerEl).toBe(tab.containerEl);
+		expect(Setting.instances).toHaveLength(2);
+		expect(Setting.instances[1].containerEl).toBe(tab.containerEl);
 	});
 });

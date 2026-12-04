@@ -76,8 +76,6 @@ export interface PluginDoubleOptions {
 	folders?: string[];
 	/** Папка для новых задач - значение настройки плагина. */
 	tasksFolderPath?: string;
-	/** Календарь в списке. По умолчанию выключен, как у плагина. */
-	calendarInList?: boolean;
 	/** Группа «Выполнено» свёрнута. По умолчанию нет, как у плагина. */
 	doneCollapsed?: boolean;
 }
@@ -99,7 +97,6 @@ export const createPluginDouble = ({
 	files = {},
 	folders = [],
 	tasksFolderPath = '/',
-	calendarInList = DEFAULT_SETTINGS.calendarInList,
 	doneCollapsed = DEFAULT_SETTINGS.doneCollapsed,
 }: PluginDoubleOptions = {}): PluginDouble => {
 	const app = new App(new Vault(files, folders));
@@ -107,7 +104,7 @@ export const createPluginDouble = ({
 
 	const plugin = {
 		app,
-		settings: { tasksFolderPath, calendarInList, doneCollapsed },
+		settings: { tasksFolderPath, doneCollapsed },
 		saveSettings: vi.fn(async () => {
 			for (const listener of settingsListeners) listener();
 		}),

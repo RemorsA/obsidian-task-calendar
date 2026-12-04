@@ -37,9 +37,6 @@ const doneTexts = (wrapper: VueWrapper): string[] =>
 const modifiers = (wrapper: VueWrapper): string[][] =>
 	wrapper.findAll('.tasks__item').map((item) => item.classes().filter((name) => name.startsWith('--')));
 
-/** Свитч «Календарь в списке» включён: под календарём 100 ближайших невыполненных. */
-const mountOpenList = (options: PluginDoubleOptions = {}) => mountList({ ...options, calendarInList: true });
-
 /** Дать сработать debounce событий хранилища. */
 const settle = async () => {
 	await vi.advanceTimersByTimeAsync(300);
@@ -55,9 +52,9 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-describe('свитч включён: 100 ближайших невыполненных', () => {
+describe('100 ближайших невыполненных', () => {
 	it('одним списком без групп: невыполненные по «Дата и время», раньше выше', async () => {
-		const { wrapper } = await mountOpenList({
+		const { wrapper } = await mountList({
 			files: {
 				'20260601_090000.md': taskFileText({ text: 'Долг', date: '2026-08-01T10:00:00' }),
 				'20260602_090000.md': taskFileText({ text: 'Сегодня вечером', date: `${TODAY}T21:00:00` }),
@@ -73,7 +70,7 @@ describe('свитч включён: 100 ближайших невыполнен
 	});
 
 	it('выполненные - не в списке, а в группе «Выполнено» под ним', async () => {
-		const { wrapper } = await mountOpenList({
+		const { wrapper } = await mountList({
 			files: {
 				'1.md': taskFileText({ text: 'Открытая' }),
 				'2.md': taskFileText({ text: 'Сделано сегодня', checked: true, doneDate: TODAY }),
@@ -88,16 +85,16 @@ describe('свитч включён: 100 ближайших невыполнен
 	});
 
 	it('пустой список и список из одних выполненных так и говорят', async () => {
-		const empty = await mountOpenList();
+		const empty = await mountList();
 		expect(empty.wrapper.find('.task__calendar-list-empty').text()).toBe('Задач нет');
 
-		const done = await mountOpenList({ files: { '1.md': taskFileText({ checked: true, doneDate: TODAY }) } });
+		const done = await mountList({ files: { '1.md': taskFileText({ checked: true, doneDate: TODAY }) } });
 		expect(done.wrapper.find('.task__calendar-list-empty').text()).toBe('Задач нет');
 		expect(doneTexts(done.wrapper)).toEqual(['Задача']);
 	});
 
 	it('просроченные первыми отдельным правилом; «Дата переноса» на просрочку и место не влияет', async () => {
-		const { wrapper } = await mountOpenList({
+		const { wrapper } = await mountList({
 			files: {
 				'a.md': taskFileText({ text: 'Сегодня', date: `${TODAY}T08:00:00` }),
 				'b.md': taskFileText({ text: 'Перенесли назад', date: '2026-08-20T08:00:00', move: '2026-08-10' }),
@@ -116,7 +113,7 @@ describe('свитч включён: 100 ближайших невыполнен
 			files[`${i}.md`] = taskFileText({ text: `Задача ${i}`, date: `${day}T08:00:00` });
 		}
 
-		const { wrapper } = await mountOpenList({ files });
+		const { wrapper } = await mountList({ files });
 		const texts = cardTexts(wrapper);
 
 		expect(texts).toHaveLength(100);
@@ -124,22 +121,8 @@ describe('свитч включён: 100 ближайших невыполнен
 		expect(texts[99]).toBe('Задача 99');
 	});
 
-	it('календарь сверху, но день в нём не выбирается', async () => {
-		const { wrapper } = await mountOpenList({ files: { 'a.md': taskFileText({ text: 'Дело' }) } });
-
-		expect(wrapper.find('.task__calendar-list').element.firstElementChild?.classList)
-			.toContain('task__calendar-container');
-		expect(wrapper.find('button.week-day').exists()).toBe(false);
-		expect(wrapper.find('.week-day.--is-focused').exists()).toBe(false);
-
-		await wrapper.findAll('.week-day')[20].trigger('click');
-		await flushPromises();
-
-		expect(cardTexts(wrapper)).toEqual(['Дело']);
-	});
-
 	it('без даты - внизу, одинаковое время - раньше созданный файл выше', async () => {
-		const { wrapper } = await mountOpenList({
+		const { wrapper } = await mountList({
 			files: {
 				'20260810_090000.md': taskFileText({ text: 'Без даты', date: null }),
 				'20260801_090000.md': taskFileText({ text: 'Создана раньше', date: `${TODAY}T08:00:00` }),
@@ -151,13 +134,13 @@ describe('свитч включён: 100 ближайших невыполнен
 	});
 });
 
-describe('свитч включён: группа «Выполнено»', () => {
+describe('группа «Выполнено»', () => {
 	/** Выполненная задача: время выполнения - с точностью до минуты, как пишет плагин. */
 	const done = (text: string, doneDate: string, date = '2026-08-01T08:00:00') =>
 		taskFileText({ text, date, checked: true, doneDate });
 
 	it('под списком, заголовок - кнопка со стрелкой и числом; только что выполненные сверху', async () => {
-		const { wrapper } = await mountOpenList({
+		const { wrapper } = await mountList({
 			files: {
 				'20260801_090000.md': done('Вчера', '2026-08-12T18:00:00', '2026-08-20T08:00:00'),
 				'20260802_090000.md': done('Только что', `${TODAY}T11:59:00`),
@@ -188,7 +171,7 @@ describe('свитч включён: группа «Выполнено»', () =>
 			files[`${i}.md`] = done(`Сделано ${i}`, moment);
 		}
 
-		const { wrapper } = await mountOpenList({ files });
+		const { wrapper } = await mountList({ files });
 		const texts = doneTexts(wrapper);
 
 		expect(texts).toHaveLength(20);
@@ -198,7 +181,7 @@ describe('свитч включён: группа «Выполнено»', () =>
 	});
 
 	it('выполненные в одну минуту - позже созданный файл выше', async () => {
-		const { wrapper } = await mountOpenList({
+		const { wrapper } = await mountList({
 			files: {
 				'20260801_090000.md': done('Создана раньше', `${TODAY}T10:00:00`),
 				'20260805_090000.md': done('Создана позже', `${TODAY}T10:00:00`),
@@ -209,7 +192,7 @@ describe('свитч включён: группа «Выполнено»', () =>
 	});
 
 	it('сворачивается заголовком: карточки остаются, но недоступны; состояние - в настройках', async () => {
-		const { wrapper, plugin } = await mountOpenList({ files: { 'a.md': done('Сделано', `${TODAY}T10:00:00`) } });
+		const { wrapper, plugin } = await mountList({ files: { 'a.md': done('Сделано', `${TODAY}T10:00:00`) } });
 		const toggle = () => doneGroup(wrapper).find('.task__calendar-group-toggle');
 		const body = () => doneGroup(wrapper).find('.task__calendar-list-section-body');
 
@@ -235,7 +218,7 @@ describe('свитч включён: группа «Выполнено»', () =>
 	});
 
 	it('свёрнутая в настройках остаётся свёрнутой', async () => {
-		const { wrapper } = await mountOpenList({
+		const { wrapper } = await mountList({
 			doneCollapsed: true,
 			files: { 'a.md': done('Сделано', `${TODAY}T10:00:00`) },
 		});
@@ -245,7 +228,7 @@ describe('свитч включён: группа «Выполнено»', () =>
 	});
 
 	it('подчёркивание заголовка - отдельный элемент под кнопкой, а не её рамка', async () => {
-		const { wrapper } = await mountOpenList({ files: { 'a.md': done('Сделано', `${TODAY}T10:00:00`) } });
+		const { wrapper } = await mountList({ files: { 'a.md': done('Сделано', `${TODAY}T10:00:00`) } });
 		const heading = doneGroup(wrapper).find('.task__calendar-group-heading');
 
 		expect(heading.find('.task__calendar-group-line').attributes('aria-hidden')).toBe('true');
@@ -253,7 +236,7 @@ describe('свитч включён: группа «Выполнено»', () =>
 	});
 
 	it('снятая галочка в группе возвращает задачу в список', async () => {
-		const { wrapper, vault } = await mountOpenList({ files: { 'a.md': done('Сделано', `${TODAY}T10:00:00`) } });
+		const { wrapper, vault } = await mountList({ files: { 'a.md': done('Сделано', `${TODAY}T10:00:00`) } });
 
 		await doneGroup(wrapper).find('input.task-list-item-checkbox').trigger('click');
 		await flushPromises();
@@ -263,25 +246,13 @@ describe('свитч включён: группа «Выполнено»', () =>
 		expect(doneGroup(wrapper).exists()).toBe(false);
 	});
 
-	it('в режиме дня группы нет: выполненные дня - в конце дня', async () => {
-		const { wrapper } = await mountList({
-			files: {
-				'a.md': taskFileText({ text: 'Открытая' }),
-				'b.md': done('Сделано', `${TODAY}T10:00:00`, `${TODAY}T08:00:00`),
-			},
-		});
-
-		expect(doneGroup(wrapper).exists()).toBe(false);
-		expect(wrapper.find('h2').exists()).toBe(false);
-		expect(cardTexts(wrapper)).toEqual(['Открытая', 'Сделано']);
-	});
 });
 
 describe('карточка', () => {
 	const PATH = 'Задачи/20260810_090000.md';
 
 	it('заголовок - день из «Дата и время» («Дата переноса» не влияет), тело - задача и подзадачи', async () => {
-		const { wrapper } = await mountOpenList({
+		const { wrapper } = await mountList({
 			files: {
 				[PATH]: taskFileText({
 					text: 'Купить',
@@ -300,7 +271,7 @@ describe('карточка', () => {
 	});
 
 	it('день в заголовке - «Суббота 14 июля»: день недели, число, месяц; год - только не текущий', async () => {
-		const { wrapper } = await mountOpenList({
+		const { wrapper } = await mountList({
 			files: {
 				'а.md': taskFileText({ text: 'Август', date: '2026-08-14' }),
 				'б.md': taskFileText({ text: 'Июль', date: '2027-07-04' }),
@@ -313,25 +284,62 @@ describe('карточка', () => {
 	});
 
 	it('у задачи без даты в заголовке так и написано', async () => {
-		const { wrapper } = await mountOpenList({ files: { [PATH]: taskFileText({ date: null }) } });
+		const { wrapper } = await mountList({ files: { [PATH]: taskFileText({ date: null }) } });
 
 		expect(wrapper.find('.tasks__item-date').text()).toBe('Без даты');
 	});
 
-	it('просроченная и сегодняшняя отличаются видом карточки, будущая - нет', async () => {
-		const { wrapper } = await mountOpenList({
+	it('рамка: просроченная, сегодня, завтра, эта неделя до воскресенья; дальше и без даты - без рамки', async () => {
+		// Сегодня четверг 13 августа: завтра - пятница, неделя кончается в воскресенье 16-го.
+		const { wrapper } = await mountList({
 			files: {
 				'1.md': taskFileText({ date: '2026-08-01' }),
 				'2.md': taskFileText({ date: `${TODAY}T21:00:00` }),
 				'3.md': taskFileText({ date: '2026-08-14' }),
+				'4.md': taskFileText({ date: '2026-08-15' }),
+				'5.md': taskFileText({ date: '2026-08-16T23:00:00' }),
+				'6.md': taskFileText({ date: '2026-08-17' }),
+				'7.md': taskFileText({ date: null }),
 			},
 		});
 
-		expect(modifiers(wrapper)).toEqual([['--is-overdue'], ['--is-today'], []]);
+		expect(modifiers(wrapper)).toEqual([
+			['--is-overdue'],
+			['--is-today'],
+			['--is-tomorrow'],
+			['--is-this-week'],
+			['--is-this-week'],
+			[],
+			[],
+		]);
+	});
+
+	it('в субботу воскресная задача - завтрашняя, понедельник - уже следующая неделя', async () => {
+		vi.setSystemTime(new Date(2026, 7, 15, 12, 0, 0));
+		const { wrapper } = await mountList({
+			files: {
+				'1.md': taskFileText({ date: '2026-08-16' }),
+				'2.md': taskFileText({ date: '2026-08-17' }),
+			},
+		});
+
+		expect(modifiers(wrapper)).toEqual([['--is-tomorrow'], []]);
+	});
+
+	it('в воскресенье завтрашний понедельник - жёлтый, недели дальше нет', async () => {
+		vi.setSystemTime(new Date(2026, 7, 16, 12, 0, 0));
+		const { wrapper } = await mountList({
+			files: {
+				'1.md': taskFileText({ date: '2026-08-17' }),
+				'2.md': taskFileText({ date: '2026-08-18' }),
+			},
+		});
+
+		expect(modifiers(wrapper)).toEqual([['--is-tomorrow'], []]);
 	});
 
 	it('выполненная сегодня - вид выполненной, без рамки сегодняшней', async () => {
-		const { wrapper } = await mountOpenList({
+		const { wrapper } = await mountList({
 			files: { '1.md': taskFileText({ date: TODAY, checked: true, doneDate: `${TODAY}T10:00:00` }) },
 		});
 
@@ -339,7 +347,7 @@ describe('карточка', () => {
 	});
 
 	it('кнопка редактирования открывает файл задачи на правку', async () => {
-		const { wrapper, app } = await mountOpenList({ files: { [PATH]: taskFileText() } });
+		const { wrapper, app } = await mountList({ files: { [PATH]: taskFileText() } });
 
 		await wrapper.find('.tasks__item-edit-button').trigger('click');
 		await flushPromises();
@@ -353,7 +361,7 @@ describe('карточка', () => {
 	});
 
 	it('файл не открылся - уведомление', async () => {
-		const { wrapper, app } = await mountOpenList({ files: { [PATH]: taskFileText() } });
+		const { wrapper, app } = await mountList({ files: { [PATH]: taskFileText() } });
 		app.workspace.openLinkFails = true;
 		vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
@@ -364,7 +372,7 @@ describe('карточка', () => {
 	});
 
 	it('галочка задачи закрывает её, и карточка уходит из списка в «Выполнено»', async () => {
-		const { wrapper, vault } = await mountOpenList({ files: { [PATH]: taskFileText({ text: 'Дело' }) } });
+		const { wrapper, vault } = await mountList({ files: { [PATH]: taskFileText({ text: 'Дело' }) } });
 
 		await wrapper.find('input.task-list-item-checkbox').trigger('click');
 		await flushPromises();
@@ -382,7 +390,7 @@ describe('карточка', () => {
 		Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true });
 
 		try {
-			const { wrapper, vault } = await mountOpenList({ files: { [PATH]: taskFileText({ subtasks: [['Раз', false]] }) } });
+			const { wrapper, vault } = await mountList({ files: { [PATH]: taskFileText({ subtasks: [['Раз', false]] }) } });
 
 			await wrapper.findAll('input.task-list-item-checkbox')[1].trigger('click');
 			expect(vibrate).not.toHaveBeenCalled();
@@ -401,7 +409,7 @@ describe('карточка', () => {
 	});
 
 	it('вложенные подзадачи - с отступом по уровню; без показанного родителя - уровнем выше', async () => {
-		await mountOpenList({
+		await mountList({
 			files: {
 				[PATH]: taskFileText({
 					text: 'Главная задача',
@@ -420,7 +428,7 @@ describe('карточка', () => {
 	});
 
 	it('галочка вложенной подзадачи пишет её «-выполнено»', async () => {
-		const { wrapper, vault } = await mountOpenList({
+		const { wrapper, vault } = await mountList({
 			files: { [PATH]: taskFileText({ subtasks: [['Раз', false], ['Раз-раз', false, '1-1'], ['Раз-два', false, '1-2']] }) },
 		});
 
@@ -434,7 +442,7 @@ describe('карточка', () => {
 	});
 
 	it('галочка подзадачи пишет свою подзадачу', async () => {
-		const { wrapper, vault } = await mountOpenList({
+		const { wrapper, vault } = await mountList({
 			files: { [PATH]: taskFileText({ subtasks: [['Раз', false], ['Два', false]] }) },
 		});
 
@@ -449,7 +457,7 @@ describe('карточка', () => {
 	});
 
 	it('выполненный повтор: в списке остаётся следующий, на завтра', async () => {
-		const { wrapper } = await mountOpenList({
+		const { wrapper } = await mountList({
 			files: { [PATH]: taskFileText({ text: 'Полить фикус', repeat: 'Каждый день' }) },
 		});
 
@@ -461,21 +469,6 @@ describe('карточка', () => {
 		expect(doneTexts(wrapper)).toEqual(['Полить фикус']);
 	});
 
-	it('снятая галочка возвращает выполненную в список', async () => {
-		// Выполненную видно только в дне календаря - режим по умолчанию.
-		const { wrapper, plugin } = await mountList({
-			files: { [PATH]: taskFileText({ text: 'Дело', checked: true, doneDate: TODAY }) },
-		});
-
-		await wrapper.find('input.task-list-item-checkbox').trigger('click');
-		await flushPromises();
-
-		plugin.settings.calendarInList = true;
-		await plugin.saveSettings();
-		await flushPromises();
-
-		expect(cardTexts(wrapper)).toEqual(['Дело']);
-	});
 });
 
 describe('кнопка новой задачи', () => {
@@ -540,146 +533,142 @@ describe('кнопка новой задачи', () => {
 	});
 });
 
-describe('режим дня: свитч выключен (по умолчанию)', () => {
+describe('клик по дню календаря', () => {
 	/** Первая ячейка сетки августа 2026: месяц начинается в субботу. */
 	const GRID_START = '2026-07-27';
 
 	/** Ячейка дня в календаре списка - по смещению от начала сетки. */
-	const dayCell = (wrapper: VueWrapper, date: string, gridStart = GRID_START) =>
-		wrapper.findAll('.week-day')[momentLib(date).diff(momentLib(gridStart), 'days')];
+	const dayCell = (wrapper: VueWrapper, date: string) =>
+		wrapper.findAll('.week-day')[momentLib(date).diff(momentLib(GRID_START), 'days')];
 
-	const selectDay = async (wrapper: VueWrapper, date: string, gridStart = GRID_START) => {
-		await dayCell(wrapper, date, gridStart).trigger('click');
-		await flushPromises();
-	};
+	/**
+	 * jsdom не умеет scrollIntoView: подменяем на время теста и запоминаем, какую
+	 * карточку и с какими параметрами прокрутили.
+	 */
+	const scrolled: { element: Element; options: unknown }[] = [];
 
-	it('календарь сверху, под ним без заголовков просроченные и сегодняшний день', async () => {
+	beforeEach(() => {
+		scrolled.length = 0;
+		Object.defineProperty(Element.prototype, 'scrollIntoView', {
+			configurable: true,
+			value(this: Element, options: unknown) {
+				scrolled.push({ element: this, options });
+			},
+		});
+	});
+
+	afterEach(() => {
+		Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+		Reflect.deleteProperty(window, 'matchMedia');
+	});
+
+	/** Текст карточки, к которой прокрутили. */
+	const scrolledTexts = (): string[] =>
+		scrolled.map(({ element }) => element.querySelector('.tasks__item-body')?.textContent?.trim() ?? '');
+
+	it('календарь сверху, клик по дню прокручивает к первой задаче этого дня', async () => {
 		const { wrapper } = await mountList({
 			files: {
-				'1.md': taskFileText({ text: 'Долг', date: '2026-08-01' }),
-				'2.md': taskFileText({ text: 'Сегодня', date: TODAY }),
-				'3.md': taskFileText({ text: 'Завтра', date: '2026-08-14' }),
-				'4.md': taskFileText({ text: 'Без даты', date: null }),
-				'5.md': taskFileText({ text: 'Сделано сегодня', checked: true, doneDate: TODAY }),
-				'6.md': taskFileText({ text: 'Сделано вчера', date: '2026-08-12', checked: true, doneDate: '2026-08-12' }),
+				'20260801_090000.md': taskFileText({ text: 'Сегодня', date: `${TODAY}T08:00:00` }),
+				'20260802_090000.md': taskFileText({ text: 'Двадцатое вечером', date: '2026-08-20T20:00:00' }),
+				'20260803_090000.md': taskFileText({ text: 'Двадцатое утром', date: '2026-08-20T08:00:00' }),
+				'20260804_090000.md': taskFileText({ text: 'Двадцать первое', date: '2026-08-21' }),
 			},
 		});
 
 		expect(wrapper.find('.task__calendar-list').element.firstElementChild?.classList)
 			.toContain('task__calendar-container');
-		expect(dayCell(wrapper, TODAY).classes()).toContain('--is-focused');
-		// Просроченные первыми, выполненные в этот день - в конце, у каждой свой вид.
-		expect(cardTexts(wrapper)).toEqual(['Долг', 'Сегодня', 'Сделано сегодня']);
-		expect(modifiers(wrapper)).toEqual([['--is-overdue'], ['--is-today'], ['--is-done']]);
+
+		await dayCell(wrapper, '2026-08-20').trigger('click');
+
+		expect(scrolledTexts()).toEqual(['Двадцатое утром']);
+		expect(scrolled[0].options).toEqual({ behavior: 'smooth', block: 'start' });
+		// Список не фильтруется и не перестраивается: выбранного дня нет.
+		expect(cardTexts(wrapper)).toEqual(['Сегодня', 'Двадцатое утром', 'Двадцатое вечером', 'Двадцать первое']);
+		expect(wrapper.find('.--is-focused').exists()).toBe(false);
 	});
 
-	it('клик по дню показывает его задачи, просроченные видны в любой день', async () => {
+	it('просроченный день - к его первой задаче наверху списка', async () => {
 		const { wrapper } = await mountList({
 			files: {
-				'1.md': taskFileText({ text: 'Долг', date: '2026-08-01' }),
-				'2.md': taskFileText({ text: 'Сегодня', date: TODAY }),
-				'3.md': taskFileText({ text: 'Двадцатое', date: '2026-08-20' }),
-			},
-		});
-
-		await selectDay(wrapper, '2026-08-20');
-
-		expect(dayCell(wrapper, '2026-08-20').classes()).toContain('--is-focused');
-		expect(dayCell(wrapper, TODAY).classes()).not.toContain('--is-focused');
-		expect(cardTexts(wrapper)).toEqual(['Долг', 'Двадцатое']);
-	});
-
-	it('в день задачи - по «Дата и время», раньше выше', async () => {
-		const { wrapper } = await mountList({
-			files: {
-				'20260801_090000.md': taskFileText({ text: 'Утро', date: `${TODAY}T08:00:00` }),
-				'20260812_090000.md': taskFileText({ text: 'Обед', date: `${TODAY}T13:00:00` }),
-				'20260805_090000.md': taskFileText({ text: 'Вечер', date: `${TODAY}T20:00:00` }),
-			},
-		});
-
-		expect(cardTexts(wrapper)).toEqual(['Утро', 'Обед', 'Вечер']);
-	});
-
-	it('повторная задача видна в каждый свой будущий день, как точка календаря', async () => {
-		const { wrapper } = await mountList({
-			files: { 'a.md': taskFileText({ text: 'Зарядка', repeat: 'Каждую неделю' }) },
-		});
-
-		await selectDay(wrapper, '2026-08-20');
-		expect(cardTexts(wrapper)).toEqual(['Зарядка']);
-		expect(dayCell(wrapper, '2026-08-20').find('.week-day--dot').exists()).toBe(true);
-
-		await selectDay(wrapper, '2026-08-21');
-		expect(cardTexts(wrapper)).toEqual([]);
-	});
-
-	it('у карточек нет дня в заголовке, кнопка редактирования на месте', async () => {
-		const { wrapper, app } = await mountList({
-			files: {
-				'a.md': taskFileText({ text: 'Сегодня' }),
+				'a.md': taskFileText({ text: 'Сегодня', date: TODAY }),
 				'b.md': taskFileText({ text: 'Долг', date: '2026-08-01' }),
 			},
 		});
 
-		expect(wrapper.findAll('.tasks__item')).toHaveLength(2);
-		expect(wrapper.find('.tasks__item-date').exists()).toBe(false);
-		expect(wrapper.findAll('.tasks__item-edit-button')).toHaveLength(2);
+		await dayCell(wrapper, '2026-08-01').trigger('click');
 
-		await wrapper.find('.tasks__item-edit-button').trigger('click');
-		await flushPromises();
-		expect(app.workspace.openLinkCalls.map((call) => call.linktext)).toEqual(['b.md']);
+		expect(scrolledTexts()).toEqual(['Долг']);
 	});
 
-	it('пустой день - «Задач нет», как и пустой список при включённом свитче', async () => {
-		const { wrapper } = await mountList({ files: { 'a.md': taskFileText({ text: 'Дело' }) } });
-
-		expect(wrapper.find('.task__calendar-list-empty').exists()).toBe(false);
-
-		await selectDay(wrapper, '2026-08-20');
-
-		expect(wrapper.find('.task__calendar-container').exists()).toBe(true);
-		expect(wrapper.find('.task__calendar-list-empty').text()).toBe('Задач нет');
-		expect(wrapper.findAll('.tasks__item')).toHaveLength(0);
-	});
-
-	it('свитч в настройках переключает режим на лету, выбранный день остаётся', async () => {
-		const { wrapper, plugin } = await mountList({
+	it('день без задач, день повтора и день одних выполненных - ничего не происходит', async () => {
+		const { wrapper } = await mountList({
 			files: {
-				'a.md': taskFileText({ text: 'Дело' }),
-				'b.md': taskFileText({ text: 'Двадцатое', date: '2026-08-20' }),
+				'a.md': taskFileText({ text: 'Зарядка', repeat: 'Каждую неделю' }),
+				'b.md': taskFileText({ text: 'Сделано', date: '2026-08-21', checked: true, doneDate: TODAY }),
 			},
 		});
+		const before = wrapper.html();
 
-		await selectDay(wrapper, '2026-08-20');
-		expect(cardTexts(wrapper)).toEqual(['Двадцатое']);
+		for (const day of ['2026-08-19', '2026-08-20', '2026-08-21']) {
+			await dayCell(wrapper, day).trigger('click');
+		}
 
-		plugin.settings.calendarInList = true;
-		await plugin.saveSettings();
-		await flushPromises();
-
-		expect(wrapper.find('.task__calendar-container').exists()).toBe(true);
-		expect(wrapper.find('.week-day.--is-focused').exists()).toBe(false);
-		expect(cardTexts(wrapper)).toEqual(['Дело', 'Двадцатое']);
-		expect(wrapper.find('.tasks__item-date').text()).toBe('Четверг 13 августа');
-
-		plugin.settings.calendarInList = false;
-		await plugin.saveSettings();
-		await flushPromises();
-
-		expect(dayCell(wrapper, '2026-08-20').classes()).toContain('--is-focused');
-		expect(cardTexts(wrapper)).toEqual(['Двадцатое']);
+		expect(scrolled).toEqual([]);
+		expect(wrapper.html()).toBe(before);
 	});
 
-	it('кнопка новой задачи та же: «Дата и время» - сегодня 08:00, выбранный день на него не влияет', async () => {
-		const { wrapper, vault, app } = await mountList({ tasksFolderPath: '/' });
+	it('карточка за пределом 100 ближайших - точка есть, прокручивать не к чему', async () => {
+		const files: Record<string, string> = {};
+		for (let i = 0; i < 101; i++) {
+			files[`${i}.md`] = taskFileText({ text: `Задача ${i}`, date: `${TODAY}T08:00:00` });
+		}
+		files['поздняя.md'] = taskFileText({ text: 'Поздняя', date: '2026-08-20' });
 
-		await selectDay(wrapper, '2026-08-20');
+		const { wrapper } = await mountList({ files });
+
+		expect(dayCell(wrapper, '2026-08-20').find('.week-day--dot').exists()).toBe(true);
+
+		await dayCell(wrapper, '2026-08-20').trigger('click');
+
+		expect(scrolled).toEqual([]);
+	});
+
+	it('система просит меньше движения - прокрутка без анимации', async () => {
+		Object.defineProperty(window, 'matchMedia', {
+			configurable: true,
+			value: (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }),
+		});
+		const { wrapper } = await mountList({ files: { 'a.md': taskFileText({ date: '2026-08-20' }) } });
+
+		await dayCell(wrapper, '2026-08-20').trigger('click');
+
+		expect(scrolled.map(({ options }) => options)).toEqual([{ behavior: 'auto', block: 'start' }]);
+	});
+
+	it('кнопка новой задачи: «Дата и время» - сегодня 08:00, клик по дню на неё не влияет', async () => {
+		const { wrapper, vault } = await mountList({
+			tasksFolderPath: '/',
+			files: { 'a.md': taskFileText({ date: '2026-08-20' }) },
+		});
+
+		await dayCell(wrapper, '2026-08-20').trigger('click');
 		await wrapper.find('.task__calendar-create-open').trigger('click');
 		await flushPromises();
 
 		expect(parseFrontmatter(vault.contentOf(`${NOW_NAME}.md`) ?? '')?.['Дата и время']).toBe(`${TODAY}T08:00:00`);
-		expect(app.workspace.openLinkCalls.map((call) => call.linktext)).toEqual([`${NOW_NAME}.md`]);
+	});
+});
+
+describe('связь с картой', () => {
+	it('правка свойств в файле сразу видна в карточке', async () => {
+		const { wrapper, vault } = await mountList({ files: { 'a.md': taskFileText({ text: 'Было' }) } });
+
+		await vault.modify(new TFile('a.md'), taskFileText({ text: 'Стало', date: '2026-08-14' }));
+		await settle();
+
+		expect(cardTexts(wrapper)).toEqual(['Стало']);
+		expect(wrapper.find('.tasks__item-date').text()).toBe('Пятница 14 августа');
 	});
 
 	it('при размонтировании отписывается от настроек', async () => {
@@ -690,18 +679,6 @@ describe('режим дня: свитч выключен (по умолчани�
 		wrapper.unmount();
 
 		expect(settingsListeners.size).toBe(0);
-	});
-});
-
-describe('связь с картой', () => {
-	it('правка свойств в файле сразу видна в карточке', async () => {
-		const { wrapper, vault } = await mountOpenList({ files: { 'a.md': taskFileText({ text: 'Было' }) } });
-
-		await vault.modify(new TFile('a.md'), taskFileText({ text: 'Стало', date: '2026-08-14' }));
-		await settle();
-
-		expect(cardTexts(wrapper)).toEqual(['Стало']);
-		expect(wrapper.find('.tasks__item-date').text()).toBe('Пятница 14 августа');
 	});
 
 	it('удалённая задача уходит из списка', async () => {

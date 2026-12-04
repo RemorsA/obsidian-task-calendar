@@ -44,26 +44,21 @@
 				</header>
 
 				<!--
-					В правой панели календарь только показывает: день не выбирается,
-					ячейка - не кнопка.
-
-					В списке (настройка «Календарь в списке») список передаёт выбранный
-					день: ячейка - кнопка, клик выбирает день, выбранный помечен
-					--is-focused, как до версии 1.0.1.
+					День с точкой - кнопка: клик сообщает день списку, а тот прокручивает
+					к первой задаче этого дня (просьба пользователя 04.12.2026). День без
+					точки - не кнопка, клик по нему ничего не делает. Выбранного дня нет.
 				-->
 				<main class="calendar__grid-body">
 					<component
-						:is="isSelectable ? 'button' : 'div'"
+						:is="daysWithTasks.has(day.date) ? 'button' : 'div'"
 						v-for="day in calendarDays"
 						:key="day.date"
-						:type="isSelectable ? 'button' : undefined"
-						:aria-pressed="isSelectable ? day.date === props.selectedDate : undefined"
+						:type="daysWithTasks.has(day.date) ? 'button' : undefined"
 						:class="[
-							isSelectable && 'task__calendar-default-button',
+							daysWithTasks.has(day.date) && 'task__calendar-default-button',
 							'week-day',
 							isToday(day.date) && '--is-today',
 							!day.isCurrentMonth && '--is-other-month',
-							isSelectable && day.date === props.selectedDate && '--is-focused',
 						]"
 						@click="handleClickDay(day)"
 					>
@@ -88,8 +83,6 @@ import type TaskCalendarPlugin from '../TaskCalendarPlugin';
 import { moment } from 'obsidian';
 import {
 	DATE_FORMAT,
-	occurrencesInRange,
-	parseRepeat,
 	showDate,
 	Task,
 } from '../taskFormat';
@@ -102,18 +95,11 @@ interface CalendarDay {
 
 const props = defineProps<{
 	plugin: TaskCalendarPlugin;
-	/**
-	 * Выбранный день `ГГГГ-ММ-ДД` - его передаёт список, в котором стоит
-	 * календарь. Не передан (правая панель) - день не выбирается.
-	 */
-	selectedDate?: string;
 }>();
 
 const emit = defineEmits<{
 	(event: 'select', date: string): void;
 }>();
-
-const isSelectable = computed((): boolean => props.selectedDate !== undefined);
 
 const taskMap = props.plugin.taskMap;
 
@@ -178,27 +164,19 @@ const calendarDays = computed<CalendarDay[]>(() => {
 const isToday = (date: string): boolean => date === todayStr.value;
 
 /**
- * Дни с невыполненными задачами: точка в сетке. День точки - день показа
- * задачи, плюс будущие дни повтора внутри видимой сетки: в хранилище лежит
- * только текущий файл повтора, и без расчёта у повторяющейся задачи была бы одна
- * точка. До `Дата и время` повтор не заглядывает - задачи тогда ещё не было.
+ * Дни с невыполненными задачами: точка в сетке. Точка только там, где лежит файл
+ * задачи, - день показа (просьба пользователя 04.12.2026). Будущие дни повтора
+ * точек не дают: файла на них ещё нет, и клику по такому дню прокручивать
+ * список было бы не к чему.
  */
 const daysWithTasks = computed<Set<string>>(() => {
 	const days = new Set<string>();
-	const grid = calendarDays.value;
-	const from = grid[0].date;
-	const to = grid[grid.length - 1].date;
 
 	for (const task of tasks.value) {
 		if (task.doneDate !== null) continue;
 
 		const day = showDate(task);
 		if (day) days.add(day);
-
-		const repeat = parseRepeat(task.repeat);
-		if (!repeat || !task.date) continue;
-
-		for (const next of occurrencesInRange(task.date, repeat, from, to)) days.add(next);
 	}
 
 	return days;
@@ -216,9 +194,9 @@ const handleClickNext = (): void => {
 	currentDate.value = currentDate.value.clone().add(1, 'month');
 };
 
-/** Выбрать день - только в списке; какой день выбран, держит сам список. */
+/** Клик по дню с задачами - сообщить его списку; по пустому дню - ничего. */
 const handleClickDay = (day: CalendarDay): void => {
-	if (!isSelectable.value) return;
+	if (!daysWithTasks.value.has(day.date)) return;
 
 	emit('select', day.date);
 };
