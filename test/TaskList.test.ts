@@ -646,6 +646,70 @@ describe('клик по дню календаря', () => {
 		expect(scrolled.map(({ options }) => options)).toEqual([{ behavior: 'auto', block: 'start' }]);
 	});
 
+	/** Тексты подсвеченных карточек сверху вниз - и в списке, и в «Выполнено». */
+	const highlightedTexts = (wrapper: VueWrapper): string[] =>
+		wrapper.findAll('.tasks__item.--is-highlighted').map((item) => item.find('.tasks__item-body').text().trim());
+
+	it('карточки дня подсвечиваются зелёным и через 2 секунды гаснут, выполненные - нет', async () => {
+		const { wrapper } = await mountList({
+			files: {
+				'a.md': taskFileText({ text: 'Завтра утром', date: '2026-08-14T08:00:00' }),
+				'b.md': taskFileText({ text: 'Завтра вечером', date: '2026-08-14T20:00:00' }),
+				'c.md': taskFileText({ text: 'Двадцатое', date: '2026-08-20' }),
+				'd.md': taskFileText({ text: 'Сделано', date: '2026-08-14', checked: true, doneDate: TODAY }),
+			},
+		});
+
+		expect(highlightedTexts(wrapper)).toEqual([]);
+
+		await dayCell(wrapper, '2026-08-14').trigger('click');
+
+		expect(highlightedTexts(wrapper)).toEqual(['Завтра утром', 'Завтра вечером']);
+		// Рамка дня остаётся, подсветка - поверх неё.
+		expect(modifiers(wrapper)[0]).toEqual(['--is-tomorrow', '--is-highlighted']);
+
+		await vi.advanceTimersByTimeAsync(1999);
+		expect(highlightedTexts(wrapper)).toHaveLength(2);
+
+		await vi.advanceTimersByTimeAsync(1);
+		expect(highlightedTexts(wrapper)).toEqual([]);
+	});
+
+	it('клик по другому дню переносит подсветку и отсчитывает время заново', async () => {
+		const { wrapper } = await mountList({
+			files: {
+				'a.md': taskFileText({ text: 'Двадцатое', date: '2026-08-20' }),
+				'b.md': taskFileText({ text: 'Двадцать первое', date: '2026-08-21' }),
+			},
+		});
+
+		await dayCell(wrapper, '2026-08-20').trigger('click');
+		await vi.advanceTimersByTimeAsync(1500);
+		await dayCell(wrapper, '2026-08-21').trigger('click');
+
+		expect(highlightedTexts(wrapper)).toEqual(['Двадцать первое']);
+
+		await vi.advanceTimersByTimeAsync(1500);
+		expect(highlightedTexts(wrapper)).toEqual(['Двадцать первое']);
+
+		await vi.advanceTimersByTimeAsync(500);
+		expect(highlightedTexts(wrapper)).toEqual([]);
+	});
+
+	it('прокручивать не к чему - подсветки нет', async () => {
+		const files: Record<string, string> = {};
+		for (let i = 0; i < 100; i++) {
+			files[`${i}.md`] = taskFileText({ text: `Задача ${i}`, date: `${TODAY}T08:00:00` });
+		}
+		files['поздняя.md'] = taskFileText({ text: 'Поздняя', date: '2026-08-20' });
+
+		const { wrapper } = await mountList({ files });
+
+		await dayCell(wrapper, '2026-08-20').trigger('click');
+
+		expect(highlightedTexts(wrapper)).toEqual([]);
+	});
+
 	it('кнопка новой задачи: «Дата и время» - сегодня 08:00, клик по дню на неё не влияет', async () => {
 		const { wrapper, vault } = await mountList({
 			tasksFolderPath: '/',

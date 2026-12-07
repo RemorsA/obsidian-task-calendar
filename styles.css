@@ -278,6 +278,8 @@
 		border-radius: 20px;
 		overflow: hidden;
 		margin-top: 20px;
+		/* Зелёная подсветка после клика в календаре гаснет плавно. */
+		transition: border-color 1s ease, background-color 1s ease;
 
 		&:first-child {
 			margin-top: 0;
@@ -334,6 +336,17 @@
 
 		&.--is-this-week {
 			border-color: var(--color-base-100);
+		}
+
+		/*
+		 * Карточки дня, к которому прокрутили кликом в календаре, - зелёные рамка
+		 * и фон на пару секунд (просьба пользователя 07.12.2026). Загораются
+		 * быстро, гаснут за секунду. Стоит после рамок дня, чтобы их перебить.
+		 */
+		&.--is-highlighted {
+			border-color: var(--color-green);
+			background-color: color-mix(in srgb, var(--color-green) 15%, var(--color-base-10));
+			transition-duration: .2s;
 		}
 
 		/*

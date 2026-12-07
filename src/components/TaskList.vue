@@ -87,7 +87,7 @@
 					<article
 						v-for="(task, i) in section.tasks"
 						:key="task.path"
-						:class="['tasks__item', modifierOf(task)]"
+						:class="['tasks__item', modifierOf(task), isHighlighted(section.id, task) && '--is-highlighted']"
 						:style="{ '--i': i }"
 						:data-date="showDate(task) ?? undefined"
 					>
@@ -197,7 +197,35 @@ const handleSelectDay = (date: string): void => {
 
 	const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 	card.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+
+	highlight(date);
 };
+
+/** Сколько держится зелёная подсветка карточек дня после клика в календаре. */
+const HIGHLIGHT_MS = 2000;
+
+/** День, карточки которого подсвечены после клика в календаре; null - подсветки нет. */
+const highlightedDate = ref<string | null>(null);
+let highlightTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Подсветить зелёным карточки дня, к которому прокрутили (просьба пользователя
+ * 07.12.2026), и погасить через `HIGHLIGHT_MS`. Новый клик переносит подсветку на
+ * свой день и отсчитывает время заново.
+ */
+const highlight = (date: string): void => {
+	if (highlightTimer !== null) clearTimeout(highlightTimer);
+
+	highlightedDate.value = date;
+	highlightTimer = setTimeout(() => {
+		highlightedDate.value = null;
+		highlightTimer = null;
+	}, HIGHLIGHT_MS);
+};
+
+/** Подсвечена ли карточка: только невыполненные, «Выполнено» прокрутка не касается. */
+const isHighlighted = (sectionId: string, task: Task): boolean =>
+	sectionId === 'tasks' && highlightedDate.value !== null && showDate(task) === highlightedDate.value;
 
 /**
  * Сколько карточек видно в «Выполнено» (просьба пользователя 14.11.2026): только
@@ -429,5 +457,7 @@ onUnmounted(() => {
 	unsubscribe = null;
 	unsubscribeSettings?.();
 	unsubscribeSettings = null;
+	if (highlightTimer !== null) clearTimeout(highlightTimer);
+	highlightTimer = null;
 });
 </script>
