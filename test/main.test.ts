@@ -354,7 +354,7 @@ describe('карта задач', () => {
 		expect(app.vault.handlerCount('rename')).toBe(1);
 	});
 
-	it('onLayoutReady назначает типы свойств: все три даты - датой со временем, галочка - флажком', async () => {
+	it('onLayoutReady назначает типы свойств: обе даты - датой со временем, галочка - флажком; «Дата переноса» - нет', async () => {
 		const { app, plugin } = createPlugin(null, withTasks());
 		await plugin.onload();
 
@@ -365,7 +365,6 @@ describe('карта задач', () => {
 			['Выполнено', 'checkbox'],
 			['Дата и время', 'datetime'],
 			['Дата выполнения', 'datetime'],
-			['Дата переноса', 'datetime'],
 		]);
 	});
 
@@ -378,9 +377,9 @@ describe('карта задач', () => {
 
 		await plugin.assignPropertyTypes();
 
+		// «Дата переноса» убрана: её тип не трогается, какой бы ни был.
 		expect(manager.setTypeCalls).toEqual([
 			['Дата выполнения', 'datetime'],
-			['Дата переноса', 'datetime'],
 		]);
 	});
 

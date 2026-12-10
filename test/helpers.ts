@@ -35,8 +35,12 @@ export interface TaskFixture {
 	doneDate?: string | null;
 	/** `Повтор`. */
 	repeat?: string | null;
-	/** `Дата переноса`. */
-	move?: string | null;
+	/**
+	 * `Дата переноса` старого файла. Свойство убрано 10.12.2026, плагин его не
+	 * пишет и не читает; задано - ключ встаёт в файл, как у старых задач, не
+	 * задано - ключа нет, как у новых.
+	 */
+	legacyMove?: string | null;
 	/**
 	 * Подзадачи: текст, галочка и, если нужен, номер по уровням (`'1-2'`). Без
 	 * номера - подряд верхним уровнем: 1, 2, 3.
@@ -54,8 +58,9 @@ export const taskProps = (task: TaskFixture = {}): Record<string, unknown> => {
 		'Дата и время': task.date === undefined ? TODAY : task.date,
 		'Дата выполнения': task.doneDate ?? null,
 		Повтор: task.repeat ?? null,
-		'Дата переноса': task.move ?? null,
 	};
+
+	if (task.legacyMove !== undefined) props['Дата переноса'] = task.legacyMove;
 
 	(task.subtasks ?? []).forEach(([text, checked, number], i) => {
 		props[`Подзадача-${number ?? i + 1}`] = text;

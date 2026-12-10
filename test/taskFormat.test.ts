@@ -13,7 +13,6 @@ import {
 	hasNumberingGap,
 	isOverdue,
 	nextDate,
-	nextRepeatDate,
 	normalizeDateTime,
 	occurrencesInRange,
 	parseRepeat,
@@ -206,14 +205,6 @@ describe('nextDate', () => {
 	it('мусорную базу не считает', () => {
 		expect(nextDate('вчера', { interval: 1, unit: 'day' })).toBeNull();
 	});
-
-	it('следующая дата повтора пропускает день, на который перенесли саму задачу', () => {
-		const daily = parseRepeat('Каждый день')!;
-
-		expect(nextRepeatDate('2026-08-13', daily, null)).toBe('2026-08-14');
-		expect(nextRepeatDate('2026-08-13', daily, '2026-08-20')).toBe('2026-08-14');
-		expect(nextRepeatDate('2026-08-13', daily, '2026-08-14')).toBe('2026-08-15');
-	});
 });
 
 describe('дни повтора в окне', () => {
@@ -267,7 +258,6 @@ describe('свойства задачи', () => {
 			date: '2026-08-13T09:30:00',
 			doneDate: '2026-08-13T21:10:05',
 			repeat: 'Каждый день',
-			move: '2026-08-15T10:00:00',
 			subtasks: [['Проверить срок', true]],
 		});
 
@@ -281,14 +271,18 @@ describe('свойства задачи', () => {
 			dateTime: '2026-08-13T09:30:00',
 			doneDate: '2026-08-13T21:10:05',
 			repeat: 'Каждый день',
-			move: '2026-08-15T10:00:00',
 			subtasks: [{ path: [1], text: 'Проверить срок', checked: true }],
 		});
 	});
 
-	it('«Дата выполнения» и «Дата переноса» - тоже со временем; одним днём - полночь', () => {
+	it('старая «Дата переноса» не читается: в задаче её нет', () => {
+		expect(taskOf({ legacyMove: '2026-08-15T10:00:00' })).not.toHaveProperty('move');
+		expect(taskOf({ legacyMove: '2026-08-15T10:00:00' })).toEqual(taskOf());
+	});
+
+	it('«Дата выполнения» - тоже со временем; одним днём - полночь', () => {
 		expect(taskOf({ doneDate: '2026-08-13T21:10' })).toMatchObject({ doneDate: '2026-08-13T21:10:00' });
-		expect(taskOf({ move: '2026-08-15' })).toMatchObject({ move: '2026-08-15T00:00:00' });
+		expect(taskOf({ doneDate: '2026-08-15' })).toMatchObject({ doneDate: '2026-08-15T00:00:00' });
 		expect(taskOf({ doneDate: '13.08.2026' })).toMatchObject({ doneDate: null });
 	});
 
@@ -328,10 +322,9 @@ describe('свойства задачи', () => {
 			Задача: 'Дело',
 			'Дата и время': '2026-02-30T08:00:00',
 			'Дата выполнения': '13.08.2026',
-			'Дата переноса': null,
 		});
 
-		expect(task).toMatchObject({ date: null, dateTime: null, doneDate: null, move: null });
+		expect(task).toMatchObject({ date: null, dateTime: null, doneDate: null });
 	});
 
 	it('дата объектом Date из YAML читается по UTC', () => {
@@ -423,17 +416,17 @@ describe('отмечено всё, день показа, просрочка', (
 		expect(allChecked(taskOf({ checked: false, subtasks: [['Раз', true]] }))).toBe(false);
 	});
 
-	it('день показа - день из «Дата и время», «Дата переноса» на него не влияет', () => {
+	it('день показа - день из «Дата и время», старая «Дата переноса» на него не влияет', () => {
 		expect(showDate(taskOf({ date: '2026-08-13T09:00:00' }))).toBe('2026-08-13');
-		expect(showDate(taskOf({ date: '2026-08-13', move: '2026-08-20' }))).toBe('2026-08-13');
+		expect(showDate(taskOf({ date: '2026-08-13', legacyMove: '2026-08-20' }))).toBe('2026-08-13');
 		expect(showDate(taskOf({ date: null }))).toBeNull();
 	});
 
 	it('просрочена: не выполнена и день показа прошёл', () => {
 		expect(isOverdue(taskOf({ date: '2026-08-12' }), TODAY)).toBe(true);
 		expect(isOverdue(taskOf({ date: '2026-08-12', doneDate: TODAY }), TODAY)).toBe(false);
-		// Перенос вперёд просрочку не снимает: «Дата переноса» не учитывается.
-		expect(isOverdue(taskOf({ date: '2026-08-12', move: '2026-08-14' }), TODAY)).toBe(true);
+		// Старая «Дата переноса» просрочку не снимает: она не читается.
+		expect(isOverdue(taskOf({ date: '2026-08-12', legacyMove: '2026-08-14' }), TODAY)).toBe(true);
 		expect(isOverdue(taskOf({ date: null }), TODAY)).toBe(false);
 	});
 });
@@ -511,8 +504,8 @@ describe('нумерация подзадач', () => {
 });
 
 describe('автоматика', () => {
-	const notAll: TaskState = { all: false, move: null };
-	const all: TaskState = { all: true, move: null };
+	const notAll: TaskState = { all: false };
+	const all: TaskState = { all: true };
 
 	it('отмечено всё - ставится дата выполнения', () => {
 		const frontmatter = taskProps({ checked: true });
@@ -595,36 +588,32 @@ describe('автоматика', () => {
 		expect(automate(taskProps({ checked: true, doneDate: NOW }), notAll, NOW).changed).toBe(false);
 	});
 
-	it('дата переноса у повторной: повтор очищается, задача переезжает на день переноса, следующий файл - от исходного дня', () => {
-		const frontmatter = taskProps({
-			date: '2026-08-15T08:00:00',
-			move: '2026-08-17T19:30:00',
-			repeat: 'Каждую неделю Суббота',
-		});
+	it('перенос повторной - правкой «Дата и время»: сам перенос ничего не меняет, следующий повтор - от нового дня', () => {
+		// Пример пользователя 10.12.2026: повтор «Пятница, Суббота», задачу с
+		// пятницы 14.08 перенесли на четверг 13.08.
+		const moved = taskProps({ date: '2026-08-13T08:00:00', repeat: 'Каждую неделю Пятница, Суббота' });
 
-		expect(automate(frontmatter, notAll, NOW).next).toMatchObject({ date: '2026-08-22' });
-		expect(frontmatter['Повтор']).toBeNull();
-		expect(frontmatter['Дата переноса']).toBe('2026-08-17T19:30:00');
-		// «Дата переноса» целиком, с её временем.
-		expect(frontmatter['Дата и время']).toBe('2026-08-17T19:30:00');
+		expect(automate(moved, notAll, NOW)).toEqual({ changed: false, next: null });
+		expect(moved['Повтор']).toBe('Каждую неделю Пятница, Суббота');
+
+		// Выполнили - следующая встаёт по правилу на пятницу той же недели.
+		const done = taskProps({ checked: true, date: '2026-08-13T08:00:00', repeat: 'Каждую неделю Пятница, Суббота' });
+
+		expect(automate(done, notAll, NOW).next).toMatchObject({ date: '2026-08-14' });
+		expect(done['Повтор']).toBeNull();
 	});
 
-	it('перенос на следующий день повтора - следующий файл встаёт на шаг дальше', () => {
-		const frontmatter = taskProps({ date: TODAY, move: '2026-08-14', repeat: 'Каждый день' });
+	it('старая «Дата переноса» ни на что не влияет и остаётся в файле как была', () => {
+		const open = taskProps({ legacyMove: '2026-08-17T19:30:00', repeat: 'Каждую неделю Суббота' });
 
-		expect(automate(frontmatter, notAll, NOW).next?.date).toBe('2026-08-15');
-	});
+		expect(automate(open, notAll, NOW).changed).toBe(false);
+		expect(open['Повтор']).toBe('Каждую неделю Суббота');
 
-	it('дата переноса у обычной задачи - ничего', () => {
-		const frontmatter = taskProps({ move: '2026-08-17' });
+		// Раньше следующий повтор, совпавший с днём переноса, перескакивал дальше.
+		const done = taskProps({ checked: true, legacyMove: '2026-08-14T08:00:00', repeat: 'Каждый день' });
 
-		expect(automate(frontmatter, notAll, NOW).changed).toBe(false);
-	});
-
-	it('дата переноса, которая уже была, повторно не срабатывает', () => {
-		const frontmatter = taskProps({ move: '2026-08-18', repeat: 'Каждый день' });
-
-		expect(automate(frontmatter, { all: false, move: '2026-08-17T00:00:00' }, NOW).changed).toBe(false);
+		expect(automate(done, notAll, NOW).next).toMatchObject({ date: '2026-08-14' });
+		expect(done['Дата переноса']).toBe('2026-08-14T08:00:00');
 	});
 
 	it('дыра в подзадачах заделывается той же записью', () => {
@@ -635,8 +624,8 @@ describe('автоматика', () => {
 		expect('Подзадача-2' in frontmatter).toBe(false);
 	});
 
-	it('состояние задачи - отмечено ли всё и дата переноса', () => {
-		expect(stateOf(taskOf({ checked: true, move: '2026-08-20T09:00:00' }))).toEqual({ all: true, move: '2026-08-20T09:00:00' });
+	it('состояние задачи - отмечено ли всё', () => {
+		expect(stateOf(taskOf({ checked: true, legacyMove: '2026-08-20T09:00:00' }))).toEqual({ all: true });
 	});
 });
 
@@ -654,7 +643,6 @@ describe('файл новой задачи', () => {
 			'Дата и время: 2026-08-13T08:00:00',
 			'Дата выполнения:',
 			'Повтор: Каждый день',
-			'Дата переноса:',
 			'Подзадача-1: молоко',
 			'Подзадача-1-выполнено: false',
 			'Подзадача-2: хлеб',
@@ -666,7 +654,7 @@ describe('файл новой задачи', () => {
 
 	it('без повтора и подзадач', () => {
 		expect(buildTaskFile({ text: 'Дело', date: TODAY, repeat: null, subtasks: [] }))
-			.toBe('---\nЗадача: Дело\nВыполнено: false\nДата и время: 2026-08-13T08:00:00\nДата выполнения:\nПовтор:\nДата переноса:\n---\n');
+			.toBe('---\nЗадача: Дело\nВыполнено: false\nДата и время: 2026-08-13T08:00:00\nДата выполнения:\nПовтор:\n---\n');
 	});
 
 	it('вложенные подзадачи пишутся своими номерами и читаются обратно', () => {
@@ -684,7 +672,7 @@ describe('файл новой задачи', () => {
 	it('пустой текст - пустое «Задача»: шаблон для ручного заполнения задачей не считается', () => {
 		const content = buildTaskFile({ text: '', date: null, repeat: null, subtasks: [] });
 
-		expect(content).toBe('---\nЗадача:\nВыполнено: false\nДата и время:\nДата выполнения:\nПовтор:\nДата переноса:\n---\n');
+		expect(content).toBe('---\nЗадача:\nВыполнено: false\nДата и время:\nДата выполнения:\nПовтор:\n---\n');
 		expect(readTaskFile('a.md', content)).toBeNull();
 	});
 
@@ -749,10 +737,10 @@ describe('порядок по имени файла (разводит одина
 describe('порядок списка', () => {
 	const sorted = (...tasks: Task[]) => tasks.sort(compareByDateTime).map((task) => task.path);
 
-	it('по «Дата и время», раньше выше; ни имя файла, ни перенос не влияют', () => {
+	it('по «Дата и время», раньше выше; ни имя файла, ни старая «Дата переноса» не влияют', () => {
 		expect(sorted(
 			taskOf({ date: '2026-08-13T08:00:00' }, '20260801_090000.md'),
-			taskOf({ date: '2026-08-13T21:15:00', move: '2026-08-01' }, '20260701_090000.md'),
+			taskOf({ date: '2026-08-13T21:15:00', legacyMove: '2026-08-01' }, '20260701_090000.md'),
 			taskOf({ date: '2026-08-20T07:00:00' }, '20260601_090000.md'),
 			taskOf({ date: '2026-08-12T23:59:59' }, '20260901_090000.md'),
 		)).toEqual(['20260901_090000.md', '20260801_090000.md', '20260701_090000.md', '20260601_090000.md']);
@@ -765,11 +753,11 @@ describe('порядок списка', () => {
 		)).toEqual(['б.md', 'а.md']);
 	});
 
-	it('полный список: просроченные первыми, дальше по «Дата и время»; «Дата переноса» не влияет', () => {
+	it('полный список: просроченные первыми, дальше по «Дата и время»; старая «Дата переноса» не влияет', () => {
 		const ordered = [
-			taskOf({ date: '2026-08-20T08:00:00', move: '2026-08-10' }, 'будущая.md'),
+			taskOf({ date: '2026-08-20T08:00:00', legacyMove: '2026-08-10' }, 'будущая.md'),
 			taskOf({ date: '2026-08-11T08:00:00' }, 'просрочена.md'),
-			taskOf({ date: '2026-08-01T08:00:00', move: '2026-08-15' }, 'просрочена-раньше.md'),
+			taskOf({ date: '2026-08-01T08:00:00', legacyMove: '2026-08-15' }, 'просрочена-раньше.md'),
 			taskOf({ date: `${TODAY}T09:00:00` }, 'сегодня.md'),
 		].sort(compareOverdueFirst(TODAY)).map((task) => task.path);
 

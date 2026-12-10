@@ -164,9 +164,9 @@ describe('точки на днях', () => {
 		expect(wrapper.findAll('.week-day--dot')).toHaveLength(0);
 	});
 
-	it('«Дата переноса» на точку не влияет - точка на дне из «Дата и время»', async () => {
+	it('старая «Дата переноса» на точку не влияет - точка на дне из «Дата и время»', async () => {
 		const { wrapper } = await mountCalendar({
-			files: { 'a.md': taskFileText({ date: '2026-08-15', move: '2026-08-18' }) },
+			files: { 'a.md': taskFileText({ date: '2026-08-15', legacyMove: '2026-08-18' }) },
 		});
 
 		expect(hasDot(wrapper, '2026-08-15')).toBe(true);

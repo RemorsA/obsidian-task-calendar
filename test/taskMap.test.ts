@@ -245,7 +245,6 @@ describe('автоматика при правке свойств', () => {
 			'Дата и время: 2026-08-16T08:00:00',
 			'Дата выполнения:',
 			'Повтор: Каждую неделю Суббота, Воскресенье',
-			'Дата переноса:',
 			'Подзадача-1: Налить воды',
 			'Подзадача-1-выполнено: false',
 			'---',
@@ -269,30 +268,46 @@ describe('автоматика при правке свойств', () => {
 		expect(vault.paths()).toHaveLength(files);
 	});
 
-	it('вписали дату переноса повторной - повтор очищается, задача переезжает на этот день, следующий файл - от исходного', async () => {
-		await setup({ files: { [PATH]: taskFileText({ date: '2026-08-15T08:00:00', repeat: 'Каждую неделю Суббота' }) } });
+	it('перенесли повторную правкой «Дата и время» - файл не трогается, после выполнения следующая по правилу от нового дня', async () => {
+		// Пример пользователя 10.12.2026: повтор «Пятница, Суббота», задачу с
+		// пятницы 14.08 перенесли на четверг 13.08.
+		const repeat = 'Каждую неделю Пятница, Суббота';
+		await setup({ files: { [PATH]: taskFileText({ date: '2026-08-14T08:00:00', repeat }) } });
 
-		await editFile(PATH, { date: '2026-08-15T08:00:00', move: '2026-08-17T19:30:00', repeat: 'Каждую неделю Суббота' });
-
-		// «Дата переноса» целиком - в «Дата и время».
-		expect(propsOf(PATH)).toMatchObject({ 'Дата и время': '2026-08-17T19:30:00', 'Дата переноса': '2026-08-17T19:30:00', Повтор: null });
-		// День - по расчёту от исходного, время - 08:00.
-		expect(propsOf(`Задачи/${NOW_NAME}.md`)).toMatchObject({
-			'Дата и время': '2026-08-22T08:00:00',
-			Повтор: 'Каждую неделю Суббота',
-			'Дата переноса': null,
-		});
-		expect(map.byPath(PATH)).toMatchObject({ date: '2026-08-17', dateTime: '2026-08-17T19:30:00', move: '2026-08-17T19:30:00', repeat: null });
-	});
-
-	it('дата переноса у обычной задачи файл не трогает', async () => {
-		await setup({ files: { [PATH]: taskFileText() } });
-
-		await editFile(PATH, { move: '2026-08-20T10:00:00' });
+		await editFile(PATH, { date: '2026-08-13T19:30:00', repeat });
 
 		expect(app.fileManager.calls).toHaveLength(0);
 		expect(vault.paths()).toEqual([PATH]);
-		expect(map.byPath(PATH)?.move).toBe('2026-08-20T10:00:00');
+		expect(map.byPath(PATH)).toMatchObject({ date: '2026-08-13', dateTime: '2026-08-13T19:30:00', repeat });
+
+		await map.toggle(PATH, 0);
+
+		expect(propsOf(PATH)).toMatchObject({ 'Дата и время': '2026-08-13T19:30:00', Повтор: null });
+		expect(propsOf(`Задачи/${NOW_NAME}.md`)).toEqual({
+			Задача: 'Задача',
+			Выполнено: false,
+			'Дата и время': '2026-08-14T08:00:00',
+			'Дата выполнения': null,
+			Повтор: repeat,
+		});
+	});
+
+	it('старая «Дата переноса» ни на что не влияет: вписали - файл не трогается, при выполнении остаётся как была', async () => {
+		const repeat = 'Каждую неделю Суббота';
+		await setup({ files: { [PATH]: taskFileText({ date: '2026-08-15T08:00:00', repeat, legacyMove: null }) } });
+
+		await editFile(PATH, { date: '2026-08-15T08:00:00', repeat, legacyMove: '2026-08-17T19:30:00' });
+
+		expect(app.fileManager.calls).toHaveLength(0);
+		expect(vault.paths()).toEqual([PATH]);
+		expect(map.byPath(PATH)).toMatchObject({ date: '2026-08-15', repeat });
+
+		await map.toggle(PATH, 0);
+
+		expect(propsOf(PATH)).toMatchObject({ 'Дата и время': '2026-08-15T08:00:00', 'Дата переноса': '2026-08-17T19:30:00', Повтор: null });
+		// В новом файле повтора ключа нет.
+		expect(propsOf(`Задачи/${NOW_NAME}.md`)).not.toHaveProperty('Дата переноса');
+		expect(propsOf(`Задачи/${NOW_NAME}.md`)).toMatchObject({ 'Дата и время': '2026-08-22T08:00:00', Повтор: repeat });
 	});
 
 	it('удалили подзадачу из середины - остальные перенумеровываются', async () => {
@@ -466,7 +481,6 @@ describe('новая задача - пустой шаблон', () => {
 			'Дата и время: 2026-08-13T08:00:00',
 			'Дата выполнения:',
 			'Повтор:',
-			'Дата переноса:',
 			'---',
 			'',
 		].join('\n'));

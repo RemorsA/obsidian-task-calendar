@@ -60,7 +60,7 @@ describe('100 ближайших невыполненных', () => {
 				'20260602_090000.md': taskFileText({ text: 'Сегодня вечером', date: `${TODAY}T21:00:00` }),
 				'20260603_090000.md': taskFileText({ text: 'Сегодня утром', date: `${TODAY}T08:00:00` }),
 				'20260604_090000.md': taskFileText({ text: 'Будущее', date: '2026-09-01T07:00:00' }),
-				'20260605_090000.md': taskFileText({ text: 'Перенесли вперёд', date: '2026-08-10T09:00:00', move: '2026-08-30' }),
+				'20260605_090000.md': taskFileText({ text: 'Перенесли вперёд', date: '2026-08-10T09:00:00', legacyMove: '2026-08-30' }),
 			},
 		});
 
@@ -93,12 +93,12 @@ describe('100 ближайших невыполненных', () => {
 		expect(doneTexts(done.wrapper)).toEqual(['Задача']);
 	});
 
-	it('просроченные первыми отдельным правилом; «Дата переноса» на просрочку и место не влияет', async () => {
+	it('просроченные первыми отдельным правилом; старая «Дата переноса» на просрочку и место не влияет', async () => {
 		const { wrapper } = await mountList({
 			files: {
 				'a.md': taskFileText({ text: 'Сегодня', date: `${TODAY}T08:00:00` }),
-				'b.md': taskFileText({ text: 'Перенесли назад', date: '2026-08-20T08:00:00', move: '2026-08-10' }),
-				'c.md': taskFileText({ text: 'Перенесли вперёд', date: '2026-08-01T08:00:00', move: '2026-08-15' }),
+				'b.md': taskFileText({ text: 'Перенесли назад', date: '2026-08-20T08:00:00', legacyMove: '2026-08-10' }),
+				'c.md': taskFileText({ text: 'Перенесли вперёд', date: '2026-08-01T08:00:00', legacyMove: '2026-08-15' }),
 			},
 		});
 
@@ -251,13 +251,13 @@ describe('группа «Выполнено»', () => {
 describe('карточка', () => {
 	const PATH = 'Задачи/20260810_090000.md';
 
-	it('заголовок - день из «Дата и время» («Дата переноса» не влияет), тело - задача и подзадачи', async () => {
+	it('заголовок - день из «Дата и время» (старая «Дата переноса» не влияет), тело - задача и подзадачи', async () => {
 		const { wrapper } = await mountList({
 			files: {
 				[PATH]: taskFileText({
 					text: 'Купить',
 					date: '2026-08-10',
-					move: '2026-08-20',
+					legacyMove: '2026-08-20',
 					subtasks: [['молоко', true], ['хлеб', false]],
 				}),
 			},
@@ -478,8 +478,11 @@ describe('кнопка новой задачи', () => {
 
 		expect(buttons).toHaveLength(1);
 		expect(buttons[0].attributes('aria-label')).toBe('Новая задача');
-		// Кнопка - последняя в колонке, после карточек: прилипает к низу.
-		expect(wrapper.find('.task__calendar-list').element.lastElementChild).toBe(buttons[0].element);
+		// Полоса кнопок - последняя в колонке, после карточек: прилипает к низу.
+		// Плюс в ней справа, последним.
+		const actions = wrapper.find('.task__calendar-list-actions');
+		expect(wrapper.find('.task__calendar-list').element.lastElementChild).toBe(actions.element);
+		expect(actions.element.lastElementChild).toBe(buttons[0].element);
 		// Поля только у галочек карточек: ни текста, ни даты, ни повтора.
 		expect(wrapper.findAll('textarea, input:not([type="checkbox"])')).toHaveLength(0);
 	});
@@ -497,7 +500,6 @@ describe('кнопка новой задачи', () => {
 			'Дата и время': '2026-08-13T08:00:00',
 			'Дата выполнения': null,
 			Повтор: null,
-			'Дата переноса': null,
 		});
 		expect(app.workspace.openLinkCalls).toEqual([{
 			linktext: path,
@@ -530,6 +532,84 @@ describe('кнопка новой задачи', () => {
 
 		expect(Notice.messages).toContain('Не удалось создать задачу');
 		expect(app.workspace.openLinkCalls).toEqual([]);
+	});
+});
+
+describe('кнопка «Наверх»', () => {
+	/**
+	 * Тело вкладки Obsidian: `VueView` монтирует список во вложенный div внутри
+	 * него, прокручивается оно. jsdom прокручивать не умеет - вызовы запоминаем.
+	 */
+	let viewContent: HTMLElement;
+	let scrollCalls: unknown[];
+
+	beforeEach(() => {
+		scrollCalls = [];
+		viewContent = document.createElement('div');
+		viewContent.className = 'view-content';
+		Object.defineProperty(viewContent, 'scrollTo', {
+			value: (options: unknown) => scrollCalls.push(options),
+		});
+		viewContent.appendChild(document.createElement('div'));
+		document.body.appendChild(viewContent);
+	});
+
+	afterEach(() => {
+		viewContent.remove();
+		Reflect.deleteProperty(window, 'matchMedia');
+	});
+
+	/** Список, смонтированный как во вкладке Obsidian. */
+	const mountInView = async () => {
+		const { plugin } = createPluginDouble({ files: { 'a.md': taskFileText() } });
+		const wrapper = mount(TaskList, {
+			props: { plugin },
+			attachTo: viewContent.firstElementChild as HTMLElement,
+		});
+		await flushPromises();
+
+		return wrapper;
+	};
+
+	it('слева в полосе кнопок, плюс справа', async () => {
+		const { wrapper } = await mountList({ files: { 'a.md': taskFileText() } });
+		const actions = wrapper.find('.task__calendar-list-actions');
+		const button = actions.find('.task__calendar-scroll-top');
+
+		expect(button.attributes('aria-label')).toBe('Наверх');
+		expect(button.attributes('type')).toBe('button');
+		expect(actions.element.firstElementChild).toBe(button.element);
+		expect(actions.findAll('button').map((item) => item.attributes('aria-label'))).toEqual(['Наверх', 'Новая задача']);
+	});
+
+	it('плавно прокручивает вкладку к самому началу', async () => {
+		const wrapper = await mountInView();
+
+		await wrapper.find('.task__calendar-scroll-top').trigger('click');
+
+		expect(scrollCalls).toEqual([{ top: 0, behavior: 'smooth' }]);
+		wrapper.unmount();
+	});
+
+	it('без анимации, если система просит меньше движения', async () => {
+		Object.defineProperty(window, 'matchMedia', {
+			configurable: true,
+			value: (query: string) => ({ matches: query === '(prefers-reduced-motion: reduce)' }),
+		});
+		const wrapper = await mountInView();
+
+		await wrapper.find('.task__calendar-scroll-top').trigger('click');
+
+		expect(scrollCalls).toEqual([{ top: 0, behavior: 'auto' }]);
+		wrapper.unmount();
+	});
+
+	it('вне вкладки Obsidian прокручивать нечего - ничего и не падает', async () => {
+		const { wrapper } = await mountList({ files: { 'a.md': taskFileText() } });
+
+		await wrapper.find('.task__calendar-scroll-top').trigger('click');
+
+		expect(scrollCalls).toEqual([]);
 	});
 });
 

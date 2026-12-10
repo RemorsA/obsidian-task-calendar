@@ -10,7 +10,6 @@ import { moment, parseYaml } from 'obsidian';
  * Дата и время: 2026-11-13T08:00:00
  * Дата выполнения:
  * Повтор: Каждый день
- * Дата переноса:
  * Подзадача-1: Проверить срок
  * Подзадача-1-выполнено: false
  * ---
@@ -20,6 +19,10 @@ import { moment, parseYaml } from 'obsidian';
  * создания `ГГГГММДД_ЧЧММСС`. Порядок карточек - по `Дата и время`, раньше выше.
  * Тело файла под свойствами плагин не читает и не трогает.
  *
+ * `Дата переноса` убрана 10.12.2026 (просьба пользователя): задачу, и повторную
+ * тоже, переносят правкой `Дата и время`. В старых файлах ключ остаётся - плагин
+ * его не читает и не трогает.
+ *
  * Здесь всё, что не обращается к хранилищу: чтение свойств, сборка файла,
  * грамматика повтора, автоматика переходов и порядок списка.
  */
@@ -27,8 +30,8 @@ import { moment, parseYaml } from 'obsidian';
 export const DATE_FORMAT = 'YYYY-MM-DD';
 
 /**
- * Даты задачи со временем - `Дата и время`, `Дата выполнения`, `Дата переноса`:
- * так их пишет сам Obsidian, тип «Дата и время».
+ * Даты задачи со временем - `Дата и время`, `Дата выполнения`: так их пишет сам
+ * Obsidian, тип «Дата и время».
  */
 export const DATE_TIME_FORMAT = 'YYYY-MM-DD[T]HH:mm:ss';
 
@@ -46,20 +49,20 @@ export const PROPS = {
 	date: 'Дата и время',
 	doneDate: 'Дата выполнения',
 	repeat: 'Повтор',
-	move: 'Дата переноса',
+	// `Дата переноса` убрана 10.12.2026: переносят правкой `Дата и время`.
 } as const;
 
 /**
  * Типы свойств в панели свойств Obsidian. Пустое при создании свойство Obsidian
- * показал бы текстом: у «Дата переноса» не было бы выбора даты. Все три даты -
- * со временем (14.11.2026). Галочки подзадач с номером в имени не перечислить -
- * их `false` Obsidian и так показывает флажком.
+ * показал бы текстом: у пустой даты не было бы выбора даты. Даты - со временем
+ * (14.11.2026). Галочки подзадач с номером в имени не перечислить - их `false`
+ * Obsidian и так показывает флажком. `Дата переноса` с 10.12.2026 не назначается:
+ * свойство убрано, тип у старых файлов остаётся, какой был.
  */
 export const PROPERTY_TYPES: Record<string, string> = {
 	[PROPS.checked]: 'checkbox',
 	[PROPS.date]: 'datetime',
 	[PROPS.doneDate]: 'datetime',
-	[PROPS.move]: 'datetime',
 };
 
 /** Номер подзадачи в имени свойства: путь [1, 2] - `1-2`. */
@@ -125,8 +128,6 @@ export interface Task {
 	doneDate: string | null;
 	/** `Повтор` - текст как написан. Нераспознанный - задача без повтора. */
 	repeat: string | null;
-	/** `Дата переноса`, `ГГГГ-ММ-ДДTЧЧ:ММ:СС` - куда перенесли повторную задачу. */
-	move: string | null;
 	/** Подзадачи с текстом по порядку N. */
 	subtasks: Subtask[];
 }
@@ -325,8 +326,8 @@ export const parseRepeat = (value: unknown): Repeat | null => {
 };
 
 /**
- * Значение свойства-даты со временем (`Дата и время`, `Дата выполнения`,
- * `Дата переноса`) строкой `ГГГГ-ММ-ДДTЧЧ:ММ:СС`. Obsidian пишет его с
+ * Значение свойства-даты со временем (`Дата и время`, `Дата выполнения`)
+ * строкой `ГГГГ-ММ-ДДTЧЧ:ММ:СС`. Obsidian пишет его с
  * секундами, без секунд тоже читается; одна дата без времени (вписали руками
  * текстом) - полночь. Остальное - null.
  *
@@ -399,17 +400,6 @@ export const nextDate = (base: string, repeat: Repeat): string | null => {
 	return after !== undefined
 		? start.clone().month(after).format(DATE_FORMAT)
 		: start.clone().add(repeat.interval, 'year').month(months[0]).format(DATE_FORMAT);
-};
-
-/**
- * Дата файла следующего повтора: следующая после `Дата и время`. Совпала с днём, на
- * который перенесли саму задачу, - берётся следующая за ней, иначе в один день
- * встали бы две одинаковые карточки.
- */
-export const nextRepeatDate = (base: string, repeat: Repeat, skip: string | null): string | null => {
-	const next = nextDate(base, repeat);
-
-	return next !== null && next === skip ? nextDate(next, repeat) : next;
 };
 
 /**
@@ -596,7 +586,6 @@ export const readTask = (path: string, frontmatter: unknown): Task | null => {
 		dateTime,
 		doneDate: normalizeDateTime(props[PROPS.doneDate]),
 		repeat: readText(props[PROPS.repeat]),
-		move: normalizeDateTime(props[PROPS.move]),
 		subtasks: readSubtasks(props),
 	};
 };
@@ -631,10 +620,9 @@ export const allChecked = (task: Task): boolean =>
 	task.checked && task.subtasks.every((subtask) => subtask.checked);
 
 /**
- * День показа - день из `Дата и время`. `Дата переноса` на показ не влияет
- * (решение пользователя 14.11.2026: у обычной задачи её не учитывать, а
- * перенесённая повторная получает новый день прямо в `Дата и время`, см.
- * `automate`). До этого день показа был `Дата переноса ?? Дата и время`.
+ * День показа - день из `Дата и время`. До 14.11.2026 день показа был
+ * `Дата переноса ?? Дата и время`; с 10.12.2026 `Дата переноса` плагин не читает
+ * вовсе.
  */
 export const showDate = (task: Task): string | null => task.date;
 
@@ -649,13 +637,9 @@ export const isOverdue = (task: Task, today: string): boolean => {
 export interface TaskState {
 	/** Отмечено всё. */
 	all: boolean;
-	move: string | null;
 }
 
-export const stateOf = (task: Task): TaskState => ({ all: allChecked(task), move: task.move });
-
-/** День из даты со временем: `ГГГГ-ММ-ДДTЧЧ:ММ:СС` -> `ГГГГ-ММ-ДД`. */
-const dayOf = (dateTime: string | null): string | null => dateTime?.slice(0, 10) ?? null;
+export const stateOf = (task: Task): TaskState => ({ all: allChecked(task) });
 
 /**
  * Данные файла следующего повтора: то же, что у задачи, галочки сняты. День -
@@ -684,11 +668,15 @@ export interface Automation {
  * |---|---|
  * | не всё отмечено -> всё | `Дата выполнения` - момент выполнения `now`; есть повтор - он очищается, нужен следующий файл |
  * | всё -> снята любая галочка | `Дата выполнения` очищается, повтор не возвращается |
- * | `Дата переноса` появилась у невыполненной повторной | повтор очищается, `Дата и время` = `Дата переноса` целиком, нужен следующий файл |
  * | дыра в нумерации подзадач | перенумеровать подряд |
  *
  * Срабатывают только переходы относительно прошлого состояния `previous`:
  * правки, сделанные при выключенном плагине, не догоняются.
+ *
+ * Перенос - правка `Дата и время`, своего перехода у него нет (10.12.2026,
+ * вместо `Дата переноса`): следующий повтор считается от `Дата и время` на
+ * момент выполнения. Повтор «Пятница, Суббота», перенесли на четверг - после
+ * выполнения следующая встанет на пятницу той же недели.
  */
 export const automate = (frontmatter: Frontmatter, previous: TaskState, now: string): Automation => {
 	const result: Automation = { changed: false, next: null };
@@ -708,7 +696,7 @@ export const automate = (frontmatter: Frontmatter, previous: TaskState, now: str
 		frontmatter[PROPS.doneDate] = now;
 		result.changed = true;
 
-		const date = repeat && task.date ? nextRepeatDate(task.date, repeat, dayOf(task.move)) : null;
+		const date = repeat && task.date ? nextDate(task.date, repeat) : null;
 
 		if (date) {
 			frontmatter[PROPS.repeat] = null;
@@ -722,22 +710,6 @@ export const automate = (frontmatter: Frontmatter, previous: TaskState, now: str
 		// Повтор не возвращается: следующий файл уже создан, задача стала обычной.
 		frontmatter[PROPS.doneDate] = null;
 		result.changed = true;
-
-		return result;
-	}
-
-	if (task.move !== null && previous.move === null && task.doneDate === null && repeat && task.date) {
-		// Следующий повтор - от исходного дня, до переноса.
-		const date = nextRepeatDate(task.date, repeat, dayOf(task.move));
-
-		if (date) {
-			frontmatter[PROPS.repeat] = null;
-			// Сама задача переезжает на `Дата переноса` целиком, с её временем: показ
-			// и порядок - только по `Дата и время` (решения пользователя 14.11.2026).
-			frontmatter[PROPS.date] = task.move;
-			result.changed = true;
-			result.next = nextTaskOf(task, date);
-		}
 	}
 
 	return result;
@@ -780,7 +752,6 @@ export const buildTaskFile = (task: NewTask): string => {
 		yamlLine(PROPS.date, task.date ? `${task.date}T${DEFAULT_TIME}` : null),
 		yamlLine(PROPS.doneDate, null),
 		yamlLine(PROPS.repeat, task.repeat ? yamlString(task.repeat) : null),
-		yamlLine(PROPS.move, null),
 	];
 
 	for (const { path, text } of task.subtasks) {
@@ -867,9 +838,9 @@ export const compareByDone = (a: Task, b: Task): number => {
 
 /**
  * Порядок полного списка: просроченные первыми - отдельным правилом (просьба
- * пользователя 14.11.2026), дальше `compareByDateTime`. Без правила перенесённая
- * задача вставала бы по `Дата и время`, а не по дню показа: просроченная по
- * переносу ушла бы вниз, к будущим.
+ * пользователя 14.11.2026), дальше `compareByDateTime`. Правило вводилось, когда
+ * просрочка шла по `Дата переноса`, а порядок - по `Дата и время`; теперь обе по
+ * `Дата и время`, правило совпадает с порядком, но держит его явно.
  */
 export const compareOverdueFirst = (today: string) => (a: Task, b: Task): number => {
 	const overdueA = isOverdue(a, today);

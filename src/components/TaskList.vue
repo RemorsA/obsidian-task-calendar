@@ -117,18 +117,35 @@
 		</section>
 
 		<!--
-			Новая задача (просьба пользователя 14.11.2026, вместо окна с полями):
-			внизу списка прилипшая кнопка с плюсом, она создаёт файл с пустыми
-			свойствами и открывает его для ручного заполнения.
+			Кнопки внизу вкладки - одной полосой, прилипшей к низу прокрутки: слева
+			«Наверх» (просьба пользователя 10.12.2026), справа новая задача.
 		-->
-		<button
-			class="task__calendar-default-button task__calendar-create-open"
-			type="button"
-			aria-label="Новая задача"
-			@click="handleCreate"
-		>
-			<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 1024 1024"><!-- Icon from Element Plus by Element Plus - https://github.com/element-plus/element-plus-icons/blob/main/packages/svg/package.json --><path fill="currentColor" d="M480 480V128a32 32 0 0 1 64 0v352h352a32 32 0 1 1 0 64H544v352a32 32 0 1 1-64 0V544H128a32 32 0 0 1 0-64z"/></svg>
-		</button>
+		<div class="task__calendar-list-actions">
+			<!-- Наверх: прокручивает вкладку к самому началу, к календарю. -->
+			<button
+				class="task__calendar-default-button task__calendar-scroll-top"
+				type="button"
+				aria-label="Наверх"
+				@click="handleScrollTop"
+			>
+				<!-- Своя стрелка: толщина линий - как у плюса соседней кнопки. -->
+				<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 1024 1024"><path fill="none" stroke="currentColor" stroke-width="128" stroke-linecap="round" stroke-linejoin="round" d="M512 864V160M224 448l288-288 288 288"/></svg>
+			</button>
+
+			<!--
+				Новая задача (просьба пользователя 14.11.2026, вместо окна с полями):
+				внизу списка прилипшая кнопка с плюсом, она создаёт файл с пустыми
+				свойствами и открывает его для ручного заполнения.
+			-->
+			<button
+				class="task__calendar-default-button task__calendar-create-open"
+				type="button"
+				aria-label="Новая задача"
+				@click="handleCreate"
+			>
+				<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 1024 1024"><!-- Icon from Element Plus by Element Plus - https://github.com/element-plus/element-plus-icons/blob/main/packages/svg/package.json --><path fill="currentColor" d="M480 480V128a32 32 0 0 1 64 0v352h352a32 32 0 1 1 0 64H544v352a32 32 0 1 1-64 0V544H128a32 32 0 0 1 0-64z"/></svg>
+			</button>
+		</div>
 	</div>
 </template>
 
@@ -183,6 +200,10 @@ const openTasks = computed<Task[]>(() =>
 /** Корень списка: в нём клик по дню календаря ищет карточку. */
 const listEl = ref<HTMLElement | null>(null);
 
+/** Прокрутка плавная; без анимации, если система просит меньше движения. */
+const scrollBehavior = (): ScrollBehavior =>
+	window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+
 /**
  * Клик по дню с точкой в календаре: прокрутить к первой невыполненной задаче
  * этого дня (просьба пользователя 04.12.2026). Карточки нет (день за пределом
@@ -195,10 +216,18 @@ const handleSelectDay = (date: string): void => {
 	);
 	if (!card) return;
 
-	const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-	card.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+	card.scrollIntoView({ behavior: scrollBehavior(), block: 'start' });
 
 	highlight(date);
+};
+
+/**
+ * Кнопка «Наверх» (просьба пользователя 10.12.2026): прокрутить вкладку к самому
+ * началу, к календарю. Прокручивается тело вкладки Obsidian `.view-content` - в
+ * нём `VueView` монтирует список; не нашлось - ничего.
+ */
+const handleScrollTop = (): void => {
+	listEl.value?.closest('.view-content')?.scrollTo({ top: 0, behavior: scrollBehavior() });
 };
 
 /**

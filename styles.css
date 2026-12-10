@@ -144,7 +144,7 @@
 
 /*
  * Список задач - вкладка. Карточки одним списком, под ними
- * сворачиваемая группа «Выполнено», внизу прилипшая кнопка новой задачи. Колонка во всю высоту: кнопка стоит внизу и тогда, когда
+ * сворачиваемая группа «Выполнено», внизу прилипшие кнопки «Наверх» и новой задачи. Колонка во всю высоту: кнопки стоят внизу и тогда, когда
  * задач мало.
  */
 .task__calendar-list {
@@ -414,31 +414,35 @@
 	}
 
 	/*
-	 * Кнопка новой задачи прилипает к низу вкладки, справа; когда задач мало -
-	 * стоит внизу колонки. Фон и тень свои: кнопка висит поверх карточек.
-	 * !important - иначе их перебьёт .task__calendar-default-button.
+	 * Полоса кнопок прилипает к низу вкладки: слева «Наверх» (просьба
+	 * пользователя 10.12.2026), справа новая задача. Полоса во всю ширину, но
+	 * клики мимо кнопок проходят к карточкам под ней.
 	 */
-	.task__calendar-create-open {
+	.task__calendar-list-actions {
 		position: sticky;
 		bottom: 0px;
 		z-index: 20;
-		align-self: flex-end;
+		display: flex;
+		justify-content: space-between;
+		pointer-events: none;
+
+		& > button {
+			pointer-events: auto;
+		}
+	}
+
+	/*
+	 * Круглые кнопки полосы. Фон и тень свои: кнопки висят поверх карточек.
+	 * !important - иначе их перебьёт .task__calendar-default-button.
+	 */
+	.task__calendar-scroll-top,
+	.task__calendar-create-open {
 		width: 48px;
 		height: 48px;
 		border-radius: 50%;
 		background-color: var(--color-accent) !important;
-		/* Плюс всегда белый, при любой теме (просьба пользователя 15.11.2026). */
+		/* Плюс всегда белый, при любой теме (просьба пользователя 15.11.2026). Стрелка - тоже. */
 		color: #fff;
-
-		/*
-		 * Плюс жирнее (просьба пользователя 15.11.2026): обводка того же цвета
-		 * утолщает линии вдвое, скругления остаются.
-		 */
-		svg path {
-			stroke: currentColor;
-			stroke-width: 64px;
-			stroke-linejoin: round;
-		}
 
 		@media (hover: hover) and (pointer: fine) {
 			&:hover {
@@ -449,5 +453,16 @@
 		&:active {
 			background-color: var(--color-accent-1) !important;
 		}
+	}
+
+	/*
+	 * Плюс жирнее (просьба пользователя 15.11.2026): обводка того же цвета
+	 * утолщает линии вдвое, скругления остаются. Стрелка «Наверх» нарисована
+	 * обводкой сразу нужной толщины.
+	 */
+	.task__calendar-create-open svg path {
+		stroke: currentColor;
+		stroke-width: 64px;
+		stroke-linejoin: round;
 	}
 }
