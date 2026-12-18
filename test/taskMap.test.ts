@@ -149,7 +149,7 @@ describe('индексация', () => {
 
 		await editFile(PATH, { checked: true });
 
-		expect(propsOf(PATH)).toMatchObject({ 'Дата выполнения': '2026-08-13', 'Время выполнения': '12:00' });
+		expect(propsOf(PATH)?.['Дата выполнения']).toBe('2026-08-13T12:00:00');
 	});
 
 	it('кэш догнал файл (changed) - задача перечитывается, обычные заметки не читаются', async () => {
@@ -192,7 +192,7 @@ describe('автоматика при правке свойств', () => {
 
 		await editFile(PATH, { checked: true });
 
-		expect(propsOf(PATH)).toMatchObject({ Выполнено: true, 'Дата выполнения': '2026-08-13', 'Время выполнения': '12:00' });
+		expect(propsOf(PATH)).toMatchObject({ Выполнено: true, 'Дата выполнения': '2026-08-13T12:00:00' });
 		expect(map.byPath(PATH)?.doneDate).toBe('2026-08-13T12:00:00');
 	});
 
@@ -205,12 +205,12 @@ describe('автоматика при правке свойств', () => {
 		expect(app.fileManager.calls).toHaveLength(0);
 	});
 
-	it('сняли галочку - дата и время выполнения очищаются', async () => {
-		await setup({ files: { [PATH]: taskFileText({ checked: true, doneDate: `${TODAY}T09:30:00` }) } });
+	it('сняли галочку - дата выполнения очищается', async () => {
+		await setup({ files: { [PATH]: taskFileText({ checked: true, doneDate: TODAY }) } });
 
-		await editFile(PATH, { checked: false, doneDate: `${TODAY}T09:30:00` });
+		await editFile(PATH, { checked: false, doneDate: TODAY });
 
-		expect(propsOf(PATH)).toMatchObject({ 'Дата выполнения': null, 'Время выполнения': null });
+		expect(propsOf(PATH)?.['Дата выполнения']).toBeNull();
 		expect(map.byPath(PATH)?.doneDate).toBeNull();
 	});
 
@@ -235,17 +235,15 @@ describe('автоматика при правке свойств', () => {
 			subtasks: [['Налить воды', true]],
 		});
 
-		expect(propsOf(PATH)).toMatchObject({ 'Дата выполнения': '2026-08-13', 'Время выполнения': '12:00', Повтор: null });
+		expect(propsOf(PATH)).toMatchObject({ 'Дата выполнения': '2026-08-13T12:00:00', Повтор: null });
 		// Рядом с выполненным, а не в папке из настроек; время - всегда 08:00, а не
 		// 07:30 выполненного и не время создания файла (12:00 по часам теста).
 		expect(vault.contentOf(`Задачи/${NOW_NAME}.md`)).toBe([
 			'---',
 			'Задача: Полить фикус',
 			'Выполнено: false',
-			'Дата: 2026-08-16',
-			'Время: 08:00',
+			'Дата и время: 2026-08-16T08:00:00',
 			'Дата выполнения:',
-			'Время выполнения:',
 			'Повтор: Каждую неделю Суббота, Воскресенье',
 			'Подзадача-1: Налить воды',
 			'Подзадача-1-выполнено: false',
@@ -270,7 +268,7 @@ describe('автоматика при правке свойств', () => {
 		expect(vault.paths()).toHaveLength(files);
 	});
 
-	it('перенесли повторную правкой «Дата» и «Время» - файл не трогается, после выполнения следующая по правилу от нового дня', async () => {
+	it('перенесли повторную правкой «Дата и время» - файл не трогается, после выполнения следующая по правилу от нового дня', async () => {
 		// Пример пользователя 10.12.2026: повтор «Пятница, Суббота», задачу с
 		// пятницы 14.08 перенесли на четверг 13.08.
 		const repeat = 'Каждую неделю Пятница, Суббота';
@@ -284,14 +282,12 @@ describe('автоматика при правке свойств', () => {
 
 		await map.toggle(PATH, 0);
 
-		expect(propsOf(PATH)).toMatchObject({ Дата: '2026-08-13', Время: '19:30', Повтор: null });
+		expect(propsOf(PATH)).toMatchObject({ 'Дата и время': '2026-08-13T19:30:00', Повтор: null });
 		expect(propsOf(`Задачи/${NOW_NAME}.md`)).toEqual({
 			Задача: 'Задача',
 			Выполнено: false,
-			Дата: '2026-08-14',
-			Время: '08:00',
+			'Дата и время': '2026-08-14T08:00:00',
 			'Дата выполнения': null,
-			'Время выполнения': null,
 			Повтор: repeat,
 		});
 	});
@@ -308,10 +304,10 @@ describe('автоматика при правке свойств', () => {
 
 		await map.toggle(PATH, 0);
 
-		expect(propsOf(PATH)).toMatchObject({ Дата: '2026-08-15', Время: '08:00', 'Дата переноса': '2026-08-17T19:30:00', Повтор: null });
+		expect(propsOf(PATH)).toMatchObject({ 'Дата и время': '2026-08-15T08:00:00', 'Дата переноса': '2026-08-17T19:30:00', Повтор: null });
 		// В новом файле повтора ключа нет.
 		expect(propsOf(`Задачи/${NOW_NAME}.md`)).not.toHaveProperty('Дата переноса');
-		expect(propsOf(`Задачи/${NOW_NAME}.md`)).toMatchObject({ Дата: '2026-08-22', Время: '08:00', Повтор: repeat });
+		expect(propsOf(`Задачи/${NOW_NAME}.md`)).toMatchObject({ 'Дата и время': '2026-08-22T08:00:00', Повтор: repeat });
 	});
 
 	it('удалили подзадачу из середины - остальные перенумеровываются', async () => {
@@ -382,19 +378,18 @@ describe('галочка из карточки', () => {
 
 		await map.toggle(PATH, 0);
 
-		expect(propsOf(PATH)).toMatchObject({ Выполнено: true, 'Дата выполнения': '2026-08-13', 'Время выполнения': '12:00' });
+		expect(propsOf(PATH)).toMatchObject({ Выполнено: true, 'Дата выполнения': '2026-08-13T12:00:00' });
 		// Карта сведена сразу, без ожидания событий хранилища.
 		expect(map.byPath(PATH)?.doneDate).toBe('2026-08-13T12:00:00');
 	});
 
-	it('время выполнения - с точностью до минуты, ЧЧ:ММ без секунд', async () => {
+	it('дата выполнения - с точностью до минуты, секунды всегда :00', async () => {
 		useFixedClock(`${TODAY}T21:30:45`);
 		await setup({ files: { [PATH]: taskFileText({ text: 'Дело' }) } });
 
 		await map.toggle(PATH, 0);
 
-		expect(propsOf(PATH)).toMatchObject({ 'Дата выполнения': '2026-08-13', 'Время выполнения': '21:30' });
-		expect(map.byPath(PATH)?.doneDate).toBe('2026-08-13T21:30:00');
+		expect(propsOf(PATH)?.['Дата выполнения']).toBe('2026-08-13T21:30:00');
 	});
 
 	it('галочка подзадачи пишет её «-выполнено»', async () => {
@@ -417,7 +412,7 @@ describe('галочка из карточки', () => {
 
 		await map.toggle(PATH, 1);
 
-		expect(propsOf(PATH)).toMatchObject({ 'Дата выполнения': '2026-08-13', 'Время выполнения': '12:00', Повтор: null });
+		expect(propsOf(PATH)).toMatchObject({ 'Дата выполнения': '2026-08-13T12:00:00', Повтор: null });
 		expect(map.byPath(`Задачи/${NOW_NAME}.md`)).toMatchObject({
 			date: '2026-08-14',
 			repeat: 'Каждый день',
@@ -444,12 +439,12 @@ describe('галочка из карточки', () => {
 		});
 	});
 
-	it('снятая галочка выполненной очищает дату и время выполнения', async () => {
-		await setup({ files: { [PATH]: taskFileText({ checked: true, doneDate: `${TODAY}T09:30:00` }) } });
+	it('снятая галочка выполненной очищает дату выполнения', async () => {
+		await setup({ files: { [PATH]: taskFileText({ checked: true, doneDate: TODAY }) } });
 
 		await map.toggle(PATH, 0);
 
-		expect(propsOf(PATH)).toMatchObject({ Выполнено: false, 'Дата выполнения': null, 'Время выполнения': null });
+		expect(propsOf(PATH)).toMatchObject({ Выполнено: false, 'Дата выполнения': null });
 	});
 
 	it('номер вне карточки ничего не пишет', async () => {
@@ -473,7 +468,7 @@ describe('галочка из карточки', () => {
 });
 
 describe('новая задача - пустой шаблон', () => {
-	it('файл ГГГГММДД_ЧЧММСС.md в папке из настроек, «Дата» - сегодня, «Время» - 08:00, остальное пустое, задачей пока не считается', async () => {
+	it('файл ГГГГММДД_ЧЧММСС.md в папке из настроек, «Дата и время» - сегодня 08:00, остальное пустое, задачей пока не считается', async () => {
 		await setup({ folders: ['Задачи'], tasksFolderPath: '/Задачи/' });
 
 		const path = await map.createBlankTask();
@@ -483,10 +478,8 @@ describe('новая задача - пустой шаблон', () => {
 			'---',
 			'Задача:',
 			'Выполнено: false',
-			'Дата: 2026-08-13',
-			'Время: 08:00',
+			'Дата и время: 2026-08-13T08:00:00',
 			'Дата выполнения:',
-			'Время выполнения:',
 			'Повтор:',
 			'---',
 			'',
@@ -560,7 +553,7 @@ describe('события хранилища', () => {
 		await settle();
 		expect(map.byPath('Заметка.md')?.text).toBe('Теперь задача');
 
-		await vault.modify(new TFile('Заметка.md'), '---\nДата: 2026-08-13\nВремя: 08:00\n---\n');
+		await vault.modify(new TFile('Заметка.md'), '---\nДата и время: 2026-08-13T08:00:00\n---\n');
 		await settle();
 		expect(map.all()).toEqual([]);
 	});

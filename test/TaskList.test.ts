@@ -53,7 +53,7 @@ afterEach(() => {
 });
 
 describe('100 ближайших невыполненных', () => {
-	it('одним списком без групп: невыполненные по «Дата» и «Время», раньше выше', async () => {
+	it('одним списком без групп: невыполненные по «Дата и время», раньше выше', async () => {
 		const { wrapper } = await mountList({
 			files: {
 				'20260601_090000.md': taskFileText({ text: 'Долг', date: '2026-08-01T10:00:00' }),
@@ -241,7 +241,7 @@ describe('группа «Выполнено»', () => {
 		await doneGroup(wrapper).find('input.task-list-item-checkbox').trigger('click');
 		await flushPromises();
 
-		expect(parseFrontmatter(vault.contentOf('a.md') ?? '')).toMatchObject({ Выполнено: false, 'Дата выполнения': null, 'Время выполнения': null });
+		expect(parseFrontmatter(vault.contentOf('a.md') ?? '')).toMatchObject({ Выполнено: false, 'Дата выполнения': null });
 		expect(cardTexts(wrapper)).toEqual(['Сделано']);
 		expect(doneGroup(wrapper).exists()).toBe(false);
 	});
@@ -251,7 +251,7 @@ describe('группа «Выполнено»', () => {
 describe('карточка', () => {
 	const PATH = 'Задачи/20260810_090000.md';
 
-	it('заголовок - день из «Дата» (старая «Дата переноса» не влияет), тело - задача и подзадачи', async () => {
+	it('заголовок - день из «Дата и время» (старая «Дата переноса» не влияет), тело - задача и подзадачи', async () => {
 		const { wrapper } = await mountList({
 			files: {
 				[PATH]: taskFileText({
@@ -379,8 +379,7 @@ describe('карточка', () => {
 
 		expect(parseFrontmatter(vault.contentOf(PATH) ?? '')).toMatchObject({
 			Выполнено: true,
-			'Дата выполнения': '2026-08-13',
-			'Время выполнения': '12:00',
+			'Дата выполнения': '2026-08-13T12:00:00',
 		});
 		expect(cardTexts(wrapper)).toEqual([]);
 		expect(doneTexts(wrapper)).toEqual(['Дело']);
@@ -498,10 +497,8 @@ describe('кнопка новой задачи', () => {
 		expect(parseFrontmatter(vault.contentOf(path) ?? '')).toEqual({
 			Задача: null,
 			Выполнено: false,
-			Дата: '2026-08-13',
-			Время: '08:00',
+			'Дата и время': '2026-08-13T08:00:00',
 			'Дата выполнения': null,
-			'Время выполнения': null,
 			Повтор: null,
 		});
 		expect(app.workspace.openLinkCalls).toEqual([{
@@ -793,7 +790,7 @@ describe('клик по дню календаря', () => {
 		expect(highlightedTexts(wrapper)).toEqual([]);
 	});
 
-	it('кнопка новой задачи: «Дата» - сегодня, «Время» - 08:00, клик по дню на неё не влияет', async () => {
+	it('кнопка новой задачи: «Дата и время» - сегодня 08:00, клик по дню на неё не влияет', async () => {
 		const { wrapper, vault } = await mountList({
 			tasksFolderPath: '/',
 			files: { 'a.md': taskFileText({ date: '2026-08-20' }) },
@@ -803,7 +800,7 @@ describe('клик по дню календаря', () => {
 		await wrapper.find('.task__calendar-create-open').trigger('click');
 		await flushPromises();
 
-		expect(parseFrontmatter(vault.contentOf(`${NOW_NAME}.md`) ?? '')).toMatchObject({ Дата: TODAY, Время: '08:00' });
+		expect(parseFrontmatter(vault.contentOf(`${NOW_NAME}.md`) ?? '')?.['Дата и время']).toBe(`${TODAY}T08:00:00`);
 	});
 });
 

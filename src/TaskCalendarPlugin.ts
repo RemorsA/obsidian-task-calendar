@@ -134,9 +134,6 @@ export default class TaskCalendarPlugin extends Plugin {
 	 * со временем - 14.11.2026). Тип назначается на всё хранилище и только если он
 	 * другой. «Дата переноса» с 10.12.2026 не назначается: свойство убрано. Реестра
 	 * нет (другая версия Obsidian) - ничего не делаем.
-	 *
-	 * С 18.12.2026 «Дата» и «Дата выполнения» - датой, «Время» и «Время
-	 * выполнения» - текстом `ЧЧ:ММ` (просьба пользователя), список - `PROPERTY_TYPES`.
 	 */
 	async assignPropertyTypes() {
 		const manager = (this.app as unknown as { metadataTypeManager?: MetadataTypeManager })

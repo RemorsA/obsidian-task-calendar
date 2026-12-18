@@ -14,7 +14,6 @@ import {
 	isOverdue,
 	nextDate,
 	normalizeDateTime,
-	normalizeTime,
 	occurrencesInRange,
 	parseRepeat,
 	readTask,
@@ -281,70 +280,26 @@ describe('свойства задачи', () => {
 		expect(taskOf({ legacyMove: '2026-08-15T10:00:00' })).toEqual(taskOf());
 	});
 
-	it('дата и время - разные свойства: «Дата» и «Время», «Дата выполнения» и «Время выполнения»', () => {
-		expect(readTask('a.md', {
-			Задача: 'Дело',
-			Дата: '2026-08-13',
-			Время: '09:30',
-			'Дата выполнения': '2026-08-14',
-			'Время выполнения': '21:10',
-		})).toMatchObject({
-			date: '2026-08-13',
-			dateTime: '2026-08-13T09:30:00',
-			doneDate: '2026-08-14T21:10:00',
-		});
-	});
-
-	it('«Дата выполнения» и «Время выполнения»: с секундами, без времени - полночь', () => {
+	it('«Дата выполнения» - тоже со временем; одним днём - полночь', () => {
 		expect(taskOf({ doneDate: '2026-08-13T21:10' })).toMatchObject({ doneDate: '2026-08-13T21:10:00' });
-		expect(taskOf({ doneDate: '2026-08-13T21:10:05' })).toMatchObject({ doneDate: '2026-08-13T21:10:05' });
 		expect(taskOf({ doneDate: '2026-08-15' })).toMatchObject({ doneDate: '2026-08-15T00:00:00' });
 		expect(taskOf({ doneDate: '13.08.2026' })).toMatchObject({ doneDate: null });
 	});
 
-	it('«Дата» и «Время»: с секундами, без секунд и без времени - полночь', () => {
+	it('«Дата и время»: с секундами, без секунд и одним днём - полночь', () => {
 		expect(taskOf({ date: '2026-08-13T08:05:09' })).toMatchObject({ date: '2026-08-13', dateTime: '2026-08-13T08:05:09' });
 		expect(taskOf({ date: '2026-08-13T08:05' })).toMatchObject({ date: '2026-08-13', dateTime: '2026-08-13T08:05:00' });
 		expect(taskOf({ date: '2026-08-13' })).toMatchObject({ date: '2026-08-13', dateTime: '2026-08-13T00:00:00' });
 	});
 
-	it('«Время»: ЧЧ:ММ, час одной цифрой, с секундами; кривое - пусто', () => {
-		expect(normalizeTime('08:05')).toBe('08:05:00');
-		expect(normalizeTime(' 8:05 ')).toBe('08:05:00');
-		expect(normalizeTime('23:59:59')).toBe('23:59:59');
-		expect(normalizeTime('00:00')).toBe('00:00:00');
-
-		for (const value of ['24:00', '08:60', '08:00:60', '8', '0800', '08.00', '08:5', '2026-08-13T08:00:00', 480, null]) {
-			expect(normalizeTime(value), String(value)).toBeNull();
-		}
-	});
-
-	it('кривое или пустое «Время» - полночь, время без «Дата» ничего не значит', () => {
-		expect(readTask('a.md', { Задача: 'Дело', Дата: TODAY, Время: '25:00' })).toMatchObject({ dateTime: `${TODAY}T00:00:00` });
-		expect(readTask('a.md', { Задача: 'Дело', Дата: TODAY, Время: null })).toMatchObject({ dateTime: `${TODAY}T00:00:00` });
-		expect(readTask('a.md', { Задача: 'Дело', Время: '09:30' })).toMatchObject({ date: null, dateTime: null });
-		// Без «Дата выполнения» задача не выполнена, одно время её не закрывает.
-		expect(readTask('a.md', { Задача: 'Дело', 'Время выполнения': '09:30' })).toMatchObject({ doneDate: null });
-	});
-
-	it('время внутри самой даты (тип поменяли руками) - запасное: «Время» важнее', () => {
-		expect(readTask('a.md', { Задача: 'Дело', Дата: '2026-08-13T09:30:00' }))
-			.toMatchObject({ date: '2026-08-13', dateTime: '2026-08-13T09:30:00' });
-		expect(readTask('a.md', { Задача: 'Дело', Дата: '2026-08-13T09:30:00', Время: '18:00' }))
-			.toMatchObject({ date: '2026-08-13', dateTime: '2026-08-13T18:00:00' });
-		expect(readTask('a.md', { Задача: 'Дело', 'Дата выполнения': '2026-08-13T21:00:00' }))
-			.toMatchObject({ doneDate: '2026-08-13T21:00:00' });
-	});
-
-	it('кривая дата - пусто', () => {
+	it('кривое «Дата и время» - пусто', () => {
 		for (const value of ['2026-08-13 08:00', '2026-08-13T25:00:00', '2026-02-30T08:00:00', '13.08.2026 08:00', '2026-08-13T08:00:00Z', 20260813]) {
 			expect(normalizeDateTime(value), String(value)).toBeNull();
 		}
 	});
 
-	it('прежнее свойство «Дата и время» больше не читается', () => {
-		expect(readTask('a.md', { Задача: 'Дело', 'Дата и время': '2026-08-13T08:00:00' }))
-			.toMatchObject({ date: null, dateTime: null });
+	it('прежнее свойство «Дата» больше не читается', () => {
+		expect(readTask('a.md', { Задача: 'Дело', Дата: TODAY })).toMatchObject({ date: null, dateTime: null });
 	});
 
 	it('файл в корне хранилища - папка пустая', () => {
@@ -352,8 +307,8 @@ describe('свойства задачи', () => {
 	});
 
 	it('без непустого «Задача» файл задачей не считается', () => {
-		expect(readTask('a.md', { Задача: '  ', Дата: TODAY })).toBeNull();
-		expect(readTask('a.md', { Дата: TODAY })).toBeNull();
+		expect(readTask('a.md', { Задача: '  ', 'Дата и время': TODAY })).toBeNull();
+		expect(readTask('a.md', { 'Дата и время': TODAY })).toBeNull();
 		expect(readTask('a.md', null)).toBeNull();
 		expect(readTask('a.md', ['Задача'])).toBeNull();
 	});
@@ -365,10 +320,8 @@ describe('свойства задачи', () => {
 	it('пустые и кривые даты - пусто, задача при этом видна', () => {
 		const task = readTask('a.md', {
 			Задача: 'Дело',
-			Дата: '2026-02-30',
-			Время: '08:00',
+			'Дата и время': '2026-02-30T08:00:00',
 			'Дата выполнения': '13.08.2026',
-			'Время выполнения': '21:00',
 		});
 
 		expect(task).toMatchObject({ date: null, dateTime: null, doneDate: null });
@@ -463,7 +416,7 @@ describe('отмечено всё, день показа, просрочка', (
 		expect(allChecked(taskOf({ checked: false, subtasks: [['Раз', true]] }))).toBe(false);
 	});
 
-	it('день показа - «Дата», старая «Дата переноса» на него не влияет', () => {
+	it('день показа - день из «Дата и время», старая «Дата переноса» на него не влияет', () => {
 		expect(showDate(taskOf({ date: '2026-08-13T09:00:00' }))).toBe('2026-08-13');
 		expect(showDate(taskOf({ date: '2026-08-13', legacyMove: '2026-08-20' }))).toBe('2026-08-13');
 		expect(showDate(taskOf({ date: null }))).toBeNull();
@@ -558,9 +511,8 @@ describe('автоматика', () => {
 		const frontmatter = taskProps({ checked: true });
 
 		expect(automate(frontmatter, notAll, NOW)).toEqual({ changed: true, next: null });
-		// Момент выполнения: день и отдельно время, до минуты.
-		expect(frontmatter['Дата выполнения']).toBe(TODAY);
-		expect(frontmatter['Время выполнения']).toBe('12:00');
+		// Момент выполнения целиком, со временем.
+		expect(frontmatter['Дата выполнения']).toBe(NOW);
 	});
 
 	it('галочка задачи при открытой подзадаче выполнения не даёт', () => {
@@ -568,7 +520,6 @@ describe('автоматика', () => {
 
 		expect(automate(frontmatter, notAll, NOW).changed).toBe(false);
 		expect(frontmatter['Дата выполнения']).toBeNull();
-		expect(frontmatter['Время выполнения']).toBeNull();
 	});
 
 	it('выполнение повтора очищает повтор и даёт следующий файл со снятыми подзадачами', () => {
@@ -592,7 +543,7 @@ describe('автоматика', () => {
 			},
 		});
 		expect(frontmatter['Повтор']).toBeNull();
-		expect(frontmatter).toMatchObject({ 'Дата выполнения': TODAY, 'Время выполнения': '12:00' });
+		expect(frontmatter['Дата выполнения']).toBe(NOW);
 	});
 
 	it('следующий повтор сохраняет вложенность подзадач, галочки сняты', () => {
@@ -609,7 +560,7 @@ describe('автоматика', () => {
 		]);
 	});
 
-	it('база следующего повтора - «Дата», а не сегодняшний день', () => {
+	it('база следующего повтора - «Дата и время», а не сегодняшний день', () => {
 		const frontmatter = taskProps({ checked: true, date: '2026-08-01', repeat: 'Каждый день' });
 
 		expect(automate(frontmatter, notAll, NOW).next?.date).toBe('2026-08-02');
@@ -622,12 +573,11 @@ describe('автоматика', () => {
 		expect(frontmatter['Повтор']).toBe('Каждую ндлю');
 	});
 
-	it('снятая галочка очищает дату и время выполнения, повтор не возвращается', () => {
-		const frontmatter = taskProps({ checked: false, doneDate: `${TODAY}T09:30:00` });
+	it('снятая галочка очищает дату выполнения, повтор не возвращается', () => {
+		const frontmatter = taskProps({ checked: false, doneDate: TODAY });
 
 		expect(automate(frontmatter, all, NOW)).toEqual({ changed: true, next: null });
 		expect(frontmatter['Дата выполнения']).toBeNull();
-		expect(frontmatter['Время выполнения']).toBeNull();
 		expect(frontmatter['Повтор']).toBeNull();
 	});
 
@@ -638,7 +588,7 @@ describe('автоматика', () => {
 		expect(automate(taskProps({ checked: true, doneDate: NOW }), notAll, NOW).changed).toBe(false);
 	});
 
-	it('перенос повторной - правкой «Дата»: сам перенос ничего не меняет, следующий повтор - от нового дня', () => {
+	it('перенос повторной - правкой «Дата и время»: сам перенос ничего не меняет, следующий повтор - от нового дня', () => {
 		// Пример пользователя 10.12.2026: повтор «Пятница, Суббота», задачу с
 		// пятницы 14.08 перенесли на четверг 13.08.
 		const moved = taskProps({ date: '2026-08-13T08:00:00', repeat: 'Каждую неделю Пятница, Суббота' });
@@ -690,10 +640,8 @@ describe('файл новой задачи', () => {
 			'---',
 			'Задача: Купить',
 			'Выполнено: false',
-			'Дата: 2026-08-13',
-			'Время: 08:00',
+			'Дата и время: 2026-08-13T08:00:00',
 			'Дата выполнения:',
-			'Время выполнения:',
 			'Повтор: Каждый день',
 			'Подзадача-1: молоко',
 			'Подзадача-1-выполнено: false',
@@ -706,7 +654,7 @@ describe('файл новой задачи', () => {
 
 	it('без повтора и подзадач', () => {
 		expect(buildTaskFile({ text: 'Дело', date: TODAY, repeat: null, subtasks: [] }))
-			.toBe('---\nЗадача: Дело\nВыполнено: false\nДата: 2026-08-13\nВремя: 08:00\nДата выполнения:\nВремя выполнения:\nПовтор:\n---\n');
+			.toBe('---\nЗадача: Дело\nВыполнено: false\nДата и время: 2026-08-13T08:00:00\nДата выполнения:\nПовтор:\n---\n');
 	});
 
 	it('вложенные подзадачи пишутся своими номерами и читаются обратно', () => {
@@ -724,14 +672,13 @@ describe('файл новой задачи', () => {
 	it('пустой текст - пустое «Задача»: шаблон для ручного заполнения задачей не считается', () => {
 		const content = buildTaskFile({ text: '', date: null, repeat: null, subtasks: [] });
 
-		expect(content).toBe('---\nЗадача:\nВыполнено: false\nДата:\nВремя:\nДата выполнения:\nВремя выполнения:\nПовтор:\n---\n');
+		expect(content).toBe('---\nЗадача:\nВыполнено: false\nДата и время:\nДата выполнения:\nПовтор:\n---\n');
 		expect(readTaskFile('a.md', content)).toBeNull();
 	});
 
-	it('«Дата» = день задачи, «Время» всегда 08:00 строкой, читается обратно тем же', () => {
+	it('«Дата и время» = день задачи и всегда 08:00, читается обратно тем же', () => {
 		const content = buildTaskFile({ text: 'Дело', date: '2026-08-13', repeat: null, subtasks: [] });
 
-		expect(parseFrontmatter(content)).toMatchObject({ Дата: '2026-08-13', Время: '08:00' });
 		expect(readTaskFile('a.md', content)).toMatchObject({ date: '2026-08-13', dateTime: '2026-08-13T08:00:00' });
 	});
 
@@ -760,7 +707,7 @@ describe('файл новой задачи', () => {
 	});
 });
 
-describe('порядок по имени файла (разводит одинаковые «Дата» и «Время»)', () => {
+describe('порядок по имени файла (разводит одинаковое «Дата и время»)', () => {
 	const sorted = (...paths: string[]) => paths
 		.map((path) => taskOf({}, path))
 		.sort(compareByCreation)
@@ -790,7 +737,7 @@ describe('порядок по имени файла (разводит одина
 describe('порядок списка', () => {
 	const sorted = (...tasks: Task[]) => tasks.sort(compareByDateTime).map((task) => task.path);
 
-	it('по «Дата» и «Время», раньше выше; ни имя файла, ни старая «Дата переноса» не влияют', () => {
+	it('по «Дата и время», раньше выше; ни имя файла, ни старая «Дата переноса» не влияют', () => {
 		expect(sorted(
 			taskOf({ date: '2026-08-13T08:00:00' }, '20260801_090000.md'),
 			taskOf({ date: '2026-08-13T21:15:00', legacyMove: '2026-08-01' }, '20260701_090000.md'),
@@ -806,7 +753,7 @@ describe('порядок списка', () => {
 		)).toEqual(['б.md', 'а.md']);
 	});
 
-	it('полный список: просроченные первыми, дальше по «Дата» и «Время»; старая «Дата переноса» не влияет', () => {
+	it('полный список: просроченные первыми, дальше по «Дата и время»; старая «Дата переноса» не влияет', () => {
 		const ordered = [
 			taskOf({ date: '2026-08-20T08:00:00', legacyMove: '2026-08-10' }, 'будущая.md'),
 			taskOf({ date: '2026-08-11T08:00:00' }, 'просрочена.md'),
@@ -835,7 +782,7 @@ describe('порядок списка', () => {
 		]);
 	});
 
-	it('одинаковые «Дата» и «Время» - раньше созданный файл выше', () => {
+	it('одинаковое «Дата и время» - раньше созданный файл выше', () => {
 		expect(sorted(
 			taskOf({ date: '2026-08-13T08:00:00' }, '20260805_090000.md'),
 			taskOf({ date: '2026-08-13T08:00:00' }, '20260801_090000_2.md'),
