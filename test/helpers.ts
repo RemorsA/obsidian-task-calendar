@@ -27,11 +27,12 @@ export interface TaskFixture {
 	/** `Выполнено`. */
 	checked?: boolean;
 	/**
-	 * `Дата и время`: день со временем или один день (читается как полночь). По
-	 * умолчанию сегодня; null - пустое свойство.
+	 * `Дата` и `Время` одной строкой `ГГГГ-ММ-ДДTЧЧ:ММ[:СС]`: день встаёт в
+	 * `Дата`, время - в `Время`. Один день - пустое `Время` (читается как
+	 * полночь). По умолчанию сегодня; null - оба свойства пустые.
 	 */
 	date?: string | null;
-	/** `Дата выполнения`. */
+	/** `Дата выполнения` и `Время выполнения` - так же одной строкой. */
 	doneDate?: string | null;
 	/** `Повтор`. */
 	repeat?: string | null;
@@ -50,13 +51,33 @@ export interface TaskFixture {
 	body?: string;
 }
 
+/**
+ * Дата со временем фикстуры - на день и время, как их пишет плагин: `ЧЧ:ММ`,
+ * секунды - только ненулевые. Один день - время пустое.
+ */
+const splitDateTime = (value: string | null): [string | null, string | null] => {
+	if (value === null) return [null, null];
+
+	const at = value.indexOf('T');
+	if (at === -1) return [value, null];
+
+	const time = value.slice(at + 1);
+
+	return [value.slice(0, at), time.endsWith(':00') && time.length === 8 ? time.slice(0, 5) : time];
+};
+
 /** Свойства задачи в порядке шаблона: так файл пишет и сам плагин. */
 export const taskProps = (task: TaskFixture = {}): Record<string, unknown> => {
+	const [date, time] = splitDateTime(task.date === undefined ? TODAY : task.date);
+	const [doneDate, doneTime] = splitDateTime(task.doneDate ?? null);
+
 	const props: Record<string, unknown> = {
 		Задача: task.text ?? 'Задача',
 		Выполнено: task.checked ?? false,
-		'Дата и время': task.date === undefined ? TODAY : task.date,
-		'Дата выполнения': task.doneDate ?? null,
+		Дата: date,
+		Время: time,
+		'Дата выполнения': doneDate,
+		'Время выполнения': doneTime,
 		Повтор: task.repeat ?? null,
 	};
 

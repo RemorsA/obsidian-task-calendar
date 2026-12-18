@@ -354,7 +354,7 @@ describe('карта задач', () => {
 		expect(app.vault.handlerCount('rename')).toBe(1);
 	});
 
-	it('onLayoutReady назначает типы свойств: обе даты - датой со временем, галочка - флажком; «Дата переноса» - нет', async () => {
+	it('onLayoutReady назначает типы свойств: даты - датой, время - текстом, галочка - флажком; «Дата и время» и «Дата переноса» - нет', async () => {
 		const { app, plugin } = createPlugin(null, withTasks());
 		await plugin.onload();
 
@@ -363,23 +363,31 @@ describe('карта задач', () => {
 
 		expect(app.metadataTypeManager?.setTypeCalls).toEqual([
 			['Выполнено', 'checkbox'],
-			['Дата и время', 'datetime'],
-			['Дата выполнения', 'datetime'],
+			['Дата', 'date'],
+			['Время', 'text'],
+			['Дата выполнения', 'date'],
+			['Время выполнения', 'text'],
 		]);
 	});
 
 	it('уже верный тип не перезаписывается, неверный исправляется', async () => {
 		const { app, plugin } = createPlugin(null);
 		const manager = app.metadataTypeManager!;
-		manager.assignedWidgets['дата и время'] = { name: 'Дата и время', widget: 'datetime' };
+		manager.assignedWidgets['дата'] = { name: 'Дата', widget: 'date' };
 		manager.assignedWidgets['выполнено'] = { name: 'Выполнено', widget: 'checkbox' };
+		manager.assignedWidgets['время выполнения'] = { name: 'Время выполнения', widget: 'text' };
+		// Так в рабочем хранилище до 18.12.2026.
+		manager.assignedWidgets['время'] = { name: 'Время', widget: 'datetime' };
+		manager.assignedWidgets['дата выполнения'] = { name: 'Дата выполнения', widget: 'datetime' };
+		manager.assignedWidgets['дата и время'] = { name: 'Дата и время', widget: 'datetime' };
 		manager.assignedWidgets['дата переноса'] = { name: 'Дата переноса', widget: 'text' };
 
 		await plugin.assignPropertyTypes();
 
-		// «Дата переноса» убрана: её тип не трогается, какой бы ни был.
+		// «Дата и время» и «Дата переноса» убраны: их тип не трогается, какой бы ни был.
 		expect(manager.setTypeCalls).toEqual([
-			['Дата выполнения', 'datetime'],
+			['Время', 'text'],
+			['Дата выполнения', 'date'],
 		]);
 	});
 
